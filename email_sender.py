@@ -21,14 +21,39 @@ def is_valid_email(email: str) -> bool:
 
 
 class SMTPConfig:
-    """Loads SMTP credentials/settings from environment variables."""
+    """Loads SMTP credentials/settings from environment variables or explicit parameters."""
 
-    def __init__(self):
-        self.host = os.environ.get("SMTP_HOST", "smtp.gmail.com")
-        self.port = int(os.environ.get("SMTP_PORT", "587"))
-        self.username = os.environ.get("SMTP_EMAIL", "")
-        self.password = os.environ.get("SMTP_PASSWORD", "")
-        self.sender_name = os.environ.get("SMTP_SENDER_NAME", "DV Analytics Team")
+    OUTLOOK_DOMAINS = ("outlook.com", "hotmail.com", "live.com", "msn.com", "office365.com")
+
+    def __init__(
+        self,
+        host: str = None,
+        port: int = None,
+        username: str = None,
+        password: str = None,
+        sender_name: str = None,
+    ):
+        self.username = username if username is not None else os.environ.get("SMTP_EMAIL", "")
+        self.password = password if password is not None else os.environ.get("SMTP_PASSWORD", "")
+        self.sender_name = sender_name if sender_name is not None else os.environ.get("SMTP_SENDER_NAME", "DV Analytics Team")
+
+        env_host = os.environ.get("SMTP_HOST")
+        if host:
+            self.host = host
+        elif env_host:
+            self.host = env_host
+        elif any(self.username.lower().endswith(d) for d in self.OUTLOOK_DOMAINS):
+            self.host = "smtp.office365.com"
+        else:
+            self.host = "smtp.gmail.com"
+
+        env_port = os.environ.get("SMTP_PORT")
+        if port is not None:
+            self.port = port
+        elif env_port:
+            self.port = int(env_port)
+        else:
+            self.port = 587
 
     def is_configured(self) -> bool:
         return bool(self.username and self.password)

@@ -526,8 +526,16 @@ def card_end():
 
 
 # ---------------------------------------------------------------------------
-# Session state
+# Session state & SMTP Configuration
 # ---------------------------------------------------------------------------
+env_email = os.environ.get("SMTP_EMAIL", "")
+env_host = os.environ.get("SMTP_HOST", "")
+env_is_outlook = (
+    any(env_email.lower().endswith(d) for d in ("outlook.com", "hotmail.com", "live.com", "office365.com"))
+    or "office365" in env_host
+    or "outlook" in env_host
+)
+
 defaults = {
     "records": [],
     "column_map": {},
@@ -539,26 +547,98 @@ defaults = {
     "y_pos_pct": 50,
     "text_color_hex": "#0B1B4D",
     "confirmed_params": None,
+    "smtp_provider": "Outlook / Office 365" if env_is_outlook or not env_email else ("Gmail" if "gmail" in env_host or env_email.endswith("gmail.com") else "Custom SMTP"),
+    "smtp_email": env_email,
+    "smtp_password": os.environ.get("SMTP_PASSWORD", ""),
+    "smtp_host": os.environ.get("SMTP_HOST", "smtp.office365.com"),
+    "smtp_port": int(os.environ.get("SMTP_PORT", "587")),
 }
 for k, v in defaults.items():
     if k not in st.session_state:
         st.session_state[k] = v
 
+
+def get_smtp_config() -> SMTPConfig:
+    provider = st.session_state.get("smtp_provider", "Outlook / Office 365")
+    email = st.session_state.get("smtp_email", "").strip()
+    password = st.session_state.get("smtp_password", "")
+
+    if provider == "Outlook / Office 365":
+        host = "smtp.office365.com"
+        port = 587
+    elif provider == "Gmail":
+        host = "smtp.gmail.com"
+        port = 587
+    else:
+        host = st.session_state.get("smtp_host", "smtp.office365.com")
+        port = int(st.session_state.get("smtp_port", 587))
+
+    return SMTPConfig(host=host, port=port, username=email, password=password)
+
+
 # ---------------------------------------------------------------------------
-# Sidebar — SMTP status
+# Sidebar — SMTP Configuration
 # ---------------------------------------------------------------------------
 with st.sidebar:
-    st.markdown("#### ✉️ SMTP status")
-    cfg = SMTPConfig()
+    st.markdown("#### ✉️ SMTP Configuration")
+    cfg = get_smtp_config()
+
     if cfg.is_configured():
         st.markdown('<span class="dv-badge dv-badge-ok">● Connected</span>', unsafe_allow_html=True)
-        st.caption(f"{cfg.username}\nvia {cfg.host}:{cfg.port}")
+        st.caption(f"**{cfg.username}**\nvia `{cfg.host}:{cfg.port}`")
     else:
         st.markdown('<span class="dv-badge dv-badge-warn">● Not configured</span>', unsafe_allow_html=True)
-        st.caption(
-            "Set **SMTP_EMAIL** and **SMTP_PASSWORD** as environment variables / "
-            "Streamlit secrets. Gmail requires an **App Password**, not your normal login."
+
+    with st.expander("⚙️ Account & SMTP Settings", expanded=not cfg.is_configured()):
+        provider_options = ["Outlook / Office 365", "Gmail", "Custom SMTP"]
+        current_p = st.session_state.get("smtp_provider", "Outlook / Office 365")
+        p_index = provider_options.index(current_p) if current_p in provider_options else 0
+
+        selected_provider = st.selectbox(
+            "Email Provider",
+            provider_options,
+            index=p_index,
+            key="ui_smtp_provider",
         )
+        st.session_state.smtp_provider = selected_provider
+
+        email_val = st.text_input(
+            "Email Address",
+            value=st.session_state.smtp_email,
+            placeholder="your_name@outlook.com",
+            key="ui_smtp_email",
+        )
+        st.session_state.smtp_email = email_val
+
+        pass_val = st.text_input(
+            "Password / App Password",
+            value=st.session_state.smtp_password,
+            type="password",
+            placeholder="Enter App Password",
+            key="ui_smtp_password",
+        )
+        st.session_state.smtp_password = pass_val
+
+        if selected_provider == "Custom SMTP":
+            host_val = st.text_input("SMTP Host", value=st.session_state.smtp_host, key="ui_smtp_host")
+            port_val = st.number_input("SMTP Port", value=st.session_state.smtp_port, min_value=1, max_value=65535, key="ui_smtp_port")
+            st.session_state.smtp_host = host_val
+            st.session_state.smtp_port = port_val
+
+        if selected_provider == "Outlook / Office 365":
+            st.markdown(
+                "💡 **Outlook Setup Tip:**\n"
+                "- Host is set to `smtp.office365.com:587`.\n"
+                "- Use your full email address (e.g., `@outlook.com`, `@hotmail.com`, or `@yourdomain.com`).\n"
+                "- If 2-Factor Authentication is enabled on your Microsoft account, generate an **App Password** from your account security panel."
+            )
+        elif selected_provider == "Gmail":
+            st.markdown(
+                "💡 **Gmail Setup Tip:**\n"
+                "- Gmail requires 2-Step Verification enabled.\n"
+                "- Create an **App Password** at [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords)."
+            )
+
     st.divider()
     st.caption("DV Analytics · Certificate & Email Suite")
 
@@ -763,16 +843,17 @@ with tab3:
     m3.metric("Failed", failed_count)
     m4.metric("Pending", max(pending_count, 0))
 
-    can_send = bool(records) and bool(cert_paths) and SMTPConfig().is_configured()
+    smtp_cfg = get_smtp_config()
+    can_send = bool(records) and bool(cert_paths) and smtp_cfg.is_configured()
     if not records or not cert_paths:
         st.info("Generate certificates in Step ② before sending.")
-    elif not SMTPConfig().is_configured():
-        st.warning("SMTP is not configured — see the sidebar.")
+    elif not smtp_cfg.is_configured():
+        st.warning("SMTP is not configured — see the sidebar to enter your Outlook or Gmail credentials.")
 
     if st.button("✉️  Send Certificates", disabled=not can_send, key="btn_send"):
         progress = st.progress(0, text="Starting...")
         results = []
-        sender = EmailSender()
+        sender = EmailSender(smtp_cfg)
         try:
             sender.connect()
         except Exception as e:

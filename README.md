@@ -22,14 +22,31 @@ with a live progress bar, dashboard, and downloadable reports.
 ```bash
 pip install -r requirements.txt
 cp .env.example .env
-# edit .env with your real SMTP credentials
+# edit .env with your real SMTP credentials (or configure directly in the Streamlit UI sidebar)
 ```
 
-**Gmail users:** enable 2-Step Verification, then create an
-[App Password](https://myaccount.google.com/apppasswords) — use that as
-`SMTP_PASSWORD`, not your normal Gmail password.
+### Configuring your Email Account
 
-**Outlook/Office365 users:** set `SMTP_HOST=smtp.office365.com` in `.env`.
+#### 🔹 Outlook / Office 365 / Hotmail
+You can configure Outlook either directly inside the **Streamlit Web UI sidebar** or in your `.env` file:
+
+**Via `.env` file:**
+```env
+SMTP_HOST=smtp.office365.com
+SMTP_PORT=587
+SMTP_EMAIL=your_email@outlook.com
+SMTP_PASSWORD=your_password_or_app_password
+```
+
+**Security / Auth Notes for Outlook:**
+1. **Standard Password**: For regular Personal Outlook / Hotmail accounts without 2-Step Verification, your standard account password will work.
+2. **App Password**: If 2-Step Verification is enabled on your Microsoft account:
+   - Go to [account.microsoft.com/security](https://account.microsoft.com/security).
+   - Under **Advanced security options**, create an **App Password** and use it as your `SMTP_PASSWORD`.
+3. **Microsoft 365 / Work Accounts**: Ensure SMTP AUTH is enabled for your mailbox by your Office 365 Administrator if sending via a organization/work account.
+
+#### 🔹 Gmail
+- Enable 2-Step Verification, then create an [App Password](https://myaccount.google.com/apppasswords) — use that as `SMTP_PASSWORD`. Set `SMTP_HOST=smtp.gmail.com`.
 
 ## Run
 

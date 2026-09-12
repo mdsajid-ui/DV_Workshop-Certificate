@@ -528,20 +528,11 @@ def card_end():
 # ---------------------------------------------------------------------------
 # Session state & Email Provider Configuration
 # ---------------------------------------------------------------------------
-env_email = os.environ.get("SMTP_EMAIL", "")
-env_host = os.environ.get("SMTP_HOST", "")
+env_email = os.environ.get("SMTP_EMAIL", "md.sajid@dvdataanalytics.com")
+env_host = os.environ.get("SMTP_HOST", "smtp.office365.com")
 env_has_graph = bool(os.environ.get("MS_TENANT_ID") and os.environ.get("MS_CLIENT_ID") and os.environ.get("MS_CLIENT_SECRET"))
-env_is_outlook = (
-    any(env_email.lower().endswith(d) for d in ("outlook.com", "hotmail.com", "live.com", "office365.com"))
-    or "office365" in env_host
-    or "outlook" in env_host
-)
 
-default_provider = "Microsoft Graph API (Office 365 OAuth)" if env_has_graph else (
-    "Outlook / Office 365 (SMTP)" if env_is_outlook or not env_email else (
-        "Gmail (SMTP)" if "gmail" in env_host or env_email.endswith("gmail.com") else "Custom SMTP"
-    )
-)
+default_provider = "Outlook / Office 365 (SMTP)"
 
 defaults = {
     "records": [],
@@ -557,7 +548,7 @@ defaults = {
     "smtp_provider": default_provider,
     "smtp_email": env_email,
     "smtp_password": os.environ.get("SMTP_PASSWORD", ""),
-    "smtp_host": os.environ.get("SMTP_HOST", "smtp.office365.com"),
+    "smtp_host": env_host,
     "smtp_port": int(os.environ.get("SMTP_PORT", "587")),
     "ms_tenant_id": os.environ.get("MS_TENANT_ID", ""),
     "ms_client_id": os.environ.get("MS_CLIENT_ID", ""),
@@ -632,8 +623,8 @@ with st.sidebar:
 
     with st.expander("⚙️ Account & Provider Settings", expanded=not configured):
         provider_options = [
-            "Microsoft Graph API (Office 365 OAuth)",
             "Outlook / Office 365 (SMTP)",
+            "Microsoft Graph API (Office 365 OAuth)",
             "Gmail (SMTP)",
             "Custom SMTP",
         ]

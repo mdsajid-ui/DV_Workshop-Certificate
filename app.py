@@ -20,7 +20,7 @@ from certificate_generator import (
     suggest_text_style,
     suggest_name_position,
 )
-from email_sender import EmailSender, SMTPConfig, is_valid_email
+from email_sender import EmailSender, SMTPConfig, GraphConfig, MSGraphSender, is_valid_email
 from utils import (
     validate_excel_columns,
     normalize_records,
@@ -526,14 +526,21 @@ def card_end():
 
 
 # ---------------------------------------------------------------------------
-# Session state & SMTP Configuration
+# Session state & Email Provider Configuration
 # ---------------------------------------------------------------------------
 env_email = os.environ.get("SMTP_EMAIL", "")
 env_host = os.environ.get("SMTP_HOST", "")
+env_has_graph = bool(os.environ.get("MS_TENANT_ID") and os.environ.get("MS_CLIENT_ID") and os.environ.get("MS_CLIENT_SECRET"))
 env_is_outlook = (
     any(env_email.lower().endswith(d) for d in ("outlook.com", "hotmail.com", "live.com", "office365.com"))
     or "office365" in env_host
     or "outlook" in env_host
+)
+
+default_provider = "Microsoft Graph API (Office 365 OAuth)" if env_has_graph else (
+    "Outlook / Office 365 (SMTP)" if env_is_outlook or not env_email else (
+        "Gmail (SMTP)" if "gmail" in env_host or env_email.endswith("gmail.com") else "Custom SMTP"
+    )
 )
 
 defaults = {
@@ -547,11 +554,15 @@ defaults = {
     "y_pos_pct": 50,
     "text_color_hex": "#0B1B4D",
     "confirmed_params": None,
-    "smtp_provider": "Outlook / Office 365" if env_is_outlook or not env_email else ("Gmail" if "gmail" in env_host or env_email.endswith("gmail.com") else "Custom SMTP"),
+    "smtp_provider": default_provider,
     "smtp_email": env_email,
     "smtp_password": os.environ.get("SMTP_PASSWORD", ""),
     "smtp_host": os.environ.get("SMTP_HOST", "smtp.office365.com"),
     "smtp_port": int(os.environ.get("SMTP_PORT", "587")),
+    "ms_tenant_id": os.environ.get("MS_TENANT_ID", ""),
+    "ms_client_id": os.environ.get("MS_CLIENT_ID", ""),
+    "ms_client_secret": os.environ.get("MS_CLIENT_SECRET", ""),
+    "ms_sender_email": os.environ.get("MS_SENDER_EMAIL", env_email),
 }
 for k, v in defaults.items():
     if k not in st.session_state:
@@ -559,14 +570,14 @@ for k, v in defaults.items():
 
 
 def get_smtp_config() -> SMTPConfig:
-    provider = st.session_state.get("smtp_provider", "Outlook / Office 365")
+    provider = st.session_state.get("smtp_provider", default_provider)
     email = st.session_state.get("smtp_email", "").strip()
     password = st.session_state.get("smtp_password", "")
 
-    if provider == "Outlook / Office 365":
+    if "Outlook" in provider:
         host = "smtp.office365.com"
         port = 587
-    elif provider == "Gmail":
+    elif "Gmail" in provider:
         host = "smtp.gmail.com"
         port = 587
     else:
@@ -576,68 +587,122 @@ def get_smtp_config() -> SMTPConfig:
     return SMTPConfig(host=host, port=port, username=email, password=password)
 
 
+def get_graph_config() -> GraphConfig:
+    return GraphConfig(
+        tenant_id=st.session_state.get("ms_tenant_id", "").strip(),
+        client_id=st.session_state.get("ms_client_id", "").strip(),
+        client_secret=st.session_state.get("ms_client_secret", "").strip(),
+        sender_email=st.session_state.get("ms_sender_email", "").strip() or st.session_state.get("smtp_email", "").strip(),
+    )
+
+
+def is_email_configured() -> bool:
+    provider = st.session_state.get("smtp_provider", default_provider)
+    if provider == "Microsoft Graph API (Office 365 OAuth)":
+        return get_graph_config().is_configured()
+    else:
+        return get_smtp_config().is_configured()
+
+
+def get_email_sender():
+    provider = st.session_state.get("smtp_provider", default_provider)
+    if provider == "Microsoft Graph API (Office 365 OAuth)":
+        return MSGraphSender(get_graph_config())
+    else:
+        return EmailSender(get_smtp_config())
+
+
 # ---------------------------------------------------------------------------
-# Sidebar — SMTP Configuration
+# Sidebar — Email & Provider Configuration
 # ---------------------------------------------------------------------------
 with st.sidebar:
-    st.markdown("#### ✉️ SMTP Configuration")
-    cfg = get_smtp_config()
+    st.markdown("#### ✉️ Email Configuration")
+    configured = is_email_configured()
 
-    if cfg.is_configured():
+    if configured:
         st.markdown('<span class="dv-badge dv-badge-ok">● Connected</span>', unsafe_allow_html=True)
-        st.caption(f"**{cfg.username}**\nvia `{cfg.host}:{cfg.port}`")
+        current_p = st.session_state.get("smtp_provider", default_provider)
+        if current_p == "Microsoft Graph API (Office 365 OAuth)":
+            st.caption(f"**{st.session_state.ms_sender_email}**\nvia Microsoft Graph API")
+        else:
+            cfg = get_smtp_config()
+            st.caption(f"**{cfg.username}**\nvia `{cfg.host}:{cfg.port}`")
     else:
         st.markdown('<span class="dv-badge dv-badge-warn">● Not configured</span>', unsafe_allow_html=True)
 
-    with st.expander("⚙️ Account & SMTP Settings", expanded=not cfg.is_configured()):
-        provider_options = ["Outlook / Office 365", "Gmail", "Custom SMTP"]
-        current_p = st.session_state.get("smtp_provider", "Outlook / Office 365")
+    with st.expander("⚙️ Account & Provider Settings", expanded=not configured):
+        provider_options = [
+            "Microsoft Graph API (Office 365 OAuth)",
+            "Outlook / Office 365 (SMTP)",
+            "Gmail (SMTP)",
+            "Custom SMTP",
+        ]
+        current_p = st.session_state.get("smtp_provider", default_provider)
         p_index = provider_options.index(current_p) if current_p in provider_options else 0
 
         selected_provider = st.selectbox(
-            "Email Provider",
+            "Email Delivery Method",
             provider_options,
             index=p_index,
             key="ui_smtp_provider",
         )
         st.session_state.smtp_provider = selected_provider
 
-        email_val = st.text_input(
-            "Email Address",
-            value=st.session_state.smtp_email,
-            placeholder="your_name@outlook.com",
-            key="ui_smtp_email",
-        )
-        st.session_state.smtp_email = email_val
+        if selected_provider == "Microsoft Graph API (Office 365 OAuth)":
+            ms_tenant = st.text_input("Tenant ID (Directory ID)", value=st.session_state.ms_tenant_id, key="ui_ms_tenant")
+            st.session_state.ms_tenant_id = ms_tenant
 
-        pass_val = st.text_input(
-            "Password / App Password",
-            value=st.session_state.smtp_password,
-            type="password",
-            placeholder="Enter App Password",
-            key="ui_smtp_password",
-        )
-        st.session_state.smtp_password = pass_val
+            ms_client = st.text_input("Client ID (Application ID)", value=st.session_state.ms_client_id, key="ui_ms_client")
+            st.session_state.ms_client_id = ms_client
 
-        if selected_provider == "Custom SMTP":
-            host_val = st.text_input("SMTP Host", value=st.session_state.smtp_host, key="ui_smtp_host")
-            port_val = st.number_input("SMTP Port", value=st.session_state.smtp_port, min_value=1, max_value=65535, key="ui_smtp_port")
-            st.session_state.smtp_host = host_val
-            st.session_state.smtp_port = port_val
+            ms_secret = st.text_input("Client Secret", value=st.session_state.ms_client_secret, type="password", key="ui_ms_secret")
+            st.session_state.ms_client_secret = ms_secret
 
-        if selected_provider == "Outlook / Office 365":
+            ms_sender = st.text_input("Sender Email Address", value=st.session_state.ms_sender_email, placeholder="md.sajid@dvdataanalytics.com", key="ui_ms_sender")
+            st.session_state.ms_sender_email = ms_sender
+
             st.markdown(
-                "💡 **Outlook Setup Tip:**\n"
-                "- Host is set to `smtp.office365.com:587`.\n"
-                "- Use your full email address (e.g., `@outlook.com`, `@hotmail.com`, or `@yourdomain.com`).\n"
-                "- If 2-Factor Authentication is enabled on your Microsoft account, generate an **App Password** from your account security panel."
+                "💡 **Microsoft Graph API Setup Tip:**\n"
+                "- Bypasses legacy SMTP AUTH entirely.\n"
+                "- Requires Azure App Registration with `Mail.Send` permission.\n"
+                "- Enter your Tenant ID, Client ID, Client Secret, and Sender Email."
             )
-        elif selected_provider == "Gmail":
-            st.markdown(
-                "💡 **Gmail Setup Tip:**\n"
-                "- Gmail requires 2-Step Verification enabled.\n"
-                "- Create an **App Password** at [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords)."
+        else:
+            email_val = st.text_input(
+                "Email Address",
+                value=st.session_state.smtp_email,
+                placeholder="your_name@outlook.com",
+                key="ui_smtp_email",
             )
+            st.session_state.smtp_email = email_val
+
+            pass_val = st.text_input(
+                "Password / App Password",
+                value=st.session_state.smtp_password,
+                type="password",
+                placeholder="Enter Password",
+                key="ui_smtp_password",
+            )
+            st.session_state.smtp_password = pass_val
+
+            if selected_provider == "Custom SMTP":
+                host_val = st.text_input("SMTP Host", value=st.session_state.smtp_host, key="ui_smtp_host")
+                port_val = st.number_input("SMTP Port", value=st.session_state.smtp_port, min_value=1, max_value=65535, key="ui_smtp_port")
+                st.session_state.smtp_host = host_val
+                st.session_state.smtp_port = port_val
+
+            if selected_provider == "Outlook / Office 365 (SMTP)":
+                st.markdown(
+                    "💡 **Outlook Setup Tip:**\n"
+                    "- Host is set to `smtp.office365.com:587`.\n"
+                    "- Requires SMTP AUTH enabled in Microsoft 365 Admin Center."
+                )
+            elif selected_provider == "Gmail (SMTP)":
+                st.markdown(
+                    "💡 **Gmail Setup Tip:**\n"
+                    "- Gmail requires 2-Step Verification enabled.\n"
+                    "- Create an **App Password** at [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords)."
+                )
 
     st.divider()
     st.caption("DV Analytics · Certificate & Email Suite")
@@ -843,21 +908,21 @@ with tab3:
     m3.metric("Failed", failed_count)
     m4.metric("Pending", max(pending_count, 0))
 
-    smtp_cfg = get_smtp_config()
-    can_send = bool(records) and bool(cert_paths) and smtp_cfg.is_configured()
+    configured = is_email_configured()
+    can_send = bool(records) and bool(cert_paths) and configured
     if not records or not cert_paths:
         st.info("Generate certificates in Step ② before sending.")
-    elif not smtp_cfg.is_configured():
-        st.warning("SMTP is not configured — see the sidebar to enter your Outlook or Gmail credentials.")
+    elif not configured:
+        st.warning("Email provider is not configured — see the sidebar to enter your credentials.")
 
     if st.button("✉️  Send Certificates", disabled=not can_send, key="btn_send"):
         progress = st.progress(0, text="Starting...")
         results = []
-        sender = EmailSender(smtp_cfg)
+        sender = get_email_sender()
         try:
             sender.connect()
         except Exception as e:
-            st.error(f"Could not connect to SMTP server: {e}")
+            st.error(f"Could not connect to email service: {e}")
             sender = None
 
         for i, rec in enumerate(records):

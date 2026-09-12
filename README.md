@@ -27,25 +27,34 @@ cp .env.example .env
 
 ### Configuring your Email Account
 
-#### 🔹 Outlook / Office 365 / Hotmail
-You can configure Outlook either directly inside the **Streamlit Web UI sidebar** or in your `.env` file:
+#### 🔹 Method 1: Microsoft Graph API (Recommended for Office 365 / Microsoft 365)
+Bypasses legacy SMTP AUTH policies. Configure directly in the **Streamlit Web UI sidebar** or in `.env`:
 
-**Via `.env` file:**
+```env
+MS_TENANT_ID=your_azure_tenant_id
+MS_CLIENT_ID=your_azure_client_id
+MS_CLIENT_SECRET=your_azure_client_secret
+MS_SENDER_EMAIL=md.sajid@dvdataanalytics.com
+```
+
+**Azure App Registration Steps:**
+1. Open [portal.azure.com](https://portal.azure.com) ➔ **Microsoft Entra ID** ➔ **App registrations** ➔ **New registration**.
+2. Name it `Certificate Email Automation` and click **Register**.
+3. Copy **Application (client) ID** and **Directory (tenant) ID**.
+4. Go to **Certificates & secrets** ➔ **New client secret** ➔ click **Add** and copy the secret **Value**.
+5. Go to **API permissions** ➔ **Add a permission** ➔ **Microsoft Graph** ➔ **Application permissions** ➔ select `Mail.Send` ➔ click **Add permissions**.
+6. Click **Grant admin consent for <Your Organization>**.
+
+#### 🔹 Method 2: Outlook / Office 365 (SMTP)
 ```env
 SMTP_HOST=smtp.office365.com
 SMTP_PORT=587
 SMTP_EMAIL=your_email@outlook.com
 SMTP_PASSWORD=your_password_or_app_password
 ```
+*Note: Requires SMTP AUTH enabled in Microsoft 365 Admin Center for work/school accounts.*
 
-**Security / Auth Notes for Outlook:**
-1. **Standard Password**: For regular Personal Outlook / Hotmail accounts without 2-Step Verification, your standard account password will work.
-2. **App Password**: If 2-Step Verification is enabled on your Microsoft account:
-   - Go to [account.microsoft.com/security](https://account.microsoft.com/security).
-   - Under **Advanced security options**, create an **App Password** and use it as your `SMTP_PASSWORD`.
-3. **Microsoft 365 / Work Accounts**: Ensure SMTP AUTH is enabled for your mailbox by your Office 365 Administrator if sending via a organization/work account.
-
-#### 🔹 Gmail
+#### 🔹 Method 3: Gmail (SMTP)
 - Enable 2-Step Verification, then create an [App Password](https://myaccount.google.com/apppasswords) — use that as `SMTP_PASSWORD`. Set `SMTP_HOST=smtp.gmail.com`.
 
 ## Run

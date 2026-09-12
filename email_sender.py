@@ -9,6 +9,8 @@ import os
 import re
 import smtplib
 import ssl
+import base64
+import requests
 from email.message import EmailMessage
 
 EMAIL_REGEX = re.compile(r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$")
@@ -117,3 +119,114 @@ class EmailSender:
                 self.close()
         else:
             self._server.send_message(msg)
+
+
+class GraphConfig:
+    """Loads Microsoft Graph OAuth2 credentials from environment variables or parameters."""
+
+    def __init__(
+        self,
+        tenant_id: str = None,
+        client_id: str = None,
+        client_secret: str = None,
+        sender_email: str = None,
+    ):
+        self.tenant_id = tenant_id if tenant_id is not None else os.environ.get("MS_TENANT_ID", "")
+        self.client_id = client_id if client_id is not None else os.environ.get("MS_CLIENT_ID", "")
+        self.client_secret = client_secret if client_secret is not None else os.environ.get("MS_CLIENT_SECRET", "")
+        self.sender_email = sender_email if sender_email is not None else os.environ.get("MS_SENDER_EMAIL", os.environ.get("SMTP_EMAIL", ""))
+
+    def is_configured(self) -> bool:
+        return bool(self.tenant_id and self.client_id and self.client_secret and self.sender_email)
+
+
+class MSGraphSender:
+    """Sends emails via Microsoft Graph API (OAuth 2.0 Client Credentials flow)."""
+
+    def __init__(self, config: GraphConfig = None):
+        self.config = config or GraphConfig()
+        self._access_token = None
+
+    def connect(self):
+        """Acquire an OAuth 2.0 access token from Azure AD / Microsoft Entra ID."""
+        if not self.config.is_configured():
+            raise RuntimeError(
+                "Microsoft Graph API credentials are not configured. Provide Tenant ID, Client ID, Client Secret, and Sender Email."
+            )
+
+        token_url = f"https://login.microsoftonline.com/{self.config.tenant_id}/oauth2/v2.0/token"
+        payload = {
+            "client_id": self.config.client_id,
+            "client_secret": self.config.client_secret,
+            "scope": "https://graph.microsoft.com/.default",
+            "grant_type": "client_credentials",
+        }
+
+        resp = requests.post(token_url, data=payload, timeout=30)
+        if resp.status_code != 200:
+            err_data = resp.json() if "json" in resp.headers.get("Content-Type", "") else {}
+            err_msg = err_data.get("error_description", resp.text)
+            raise RuntimeError(f"Microsoft OAuth Authentication failed ({resp.status_code}): {err_msg}")
+
+        self._access_token = resp.json().get("access_token")
+        return self
+
+    def close(self):
+        self._access_token = None
+
+    def __enter__(self):
+        return self.connect()
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.close()
+
+    def send(self, to_email: str, subject: str, body: str, attachment_path: str = None):
+        """Send email via graph.microsoft.com/v1.0/users/{sender_email}/sendMail"""
+        if not is_valid_email(to_email):
+            raise ValueError(f"Invalid email address: {to_email}")
+
+        if not self._access_token:
+            self.connect()
+
+        headers = {
+            "Authorization": f"Bearer {self._access_token}",
+            "Content-Type": "application/json",
+        }
+
+        attachments = []
+        if attachment_path and os.path.exists(attachment_path):
+            with open(attachment_path, "rb") as f:
+                content_bytes = base64.b64encode(f.read()).decode("utf-8")
+            filename = os.path.basename(attachment_path)
+            attachments.append({
+                "@odata.type": "#microsoft.graph.fileAttachment",
+                "name": filename,
+                "contentType": "application/pdf",
+                "contentBytes": content_bytes,
+            })
+
+        body_payload = {
+            "message": {
+                "subject": subject,
+                "body": {
+                    "contentType": "Text",
+                    "content": body,
+                },
+                "toRecipients": [
+                    {
+                        "emailAddress": {
+                            "address": to_email,
+                        }
+                    }
+                ],
+                "attachments": attachments,
+            },
+            "saveToSentItems": "true",
+        }
+
+        endpoint = f"https://graph.microsoft.com/v1.0/users/{self.config.sender_email}/sendMail"
+        resp = requests.post(endpoint, headers=headers, json=body_payload, timeout=30)
+        if resp.status_code not in (200, 202):
+            err_data = resp.json() if "json" in resp.headers.get("Content-Type", "") else resp.text
+            raise RuntimeError(f"Microsoft Graph API sendMail failed ({resp.status_code}): {err_data}")
+

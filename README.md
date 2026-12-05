@@ -6,16 +6,25 @@ with a live progress bar, dashboard, and downloadable reports.
 
 ## Features
 
-- Upload an `.xlsx` file with **Name**, **Mobile Number**, **Email ID** columns (flexible column matching, order-independent)
-- Upload a PNG/JPG/PDF certificate template; name is drawn centered on top (adjustable font size, position, color)
-- One-click **Generate Certificates** → saved as `Name_Certificate.pdf` in `output/certificates/`
-- One-click **Send Certificates** → personalized email per participant via SMTP, certificate attached, live progress bar + running Total/Sent/Failed/Pending counts
-- Email address validation before sending
-- Auto-generated `Email_Sending_Report.xlsx` and `Error_Report.xlsx` after each send
+- **6 Ready-to-Send Workshop Email Presets (Zero Manual Typing):**
+  - **FDE** — AI Forward Deployment Engineer (FDE) Workshop
+  - **SQL** — SQL & Database Programming Workshop
+  - **EXCEL AI** — Excel with AI & Analytics Workshop
+  - **PYTHON** — Python Programming & Data Analytics Workshop
+  - **SAS** — SAS Programming & Enterprise Analytics Workshop
+  - **GEN AI AND AGENTICS** — Generative AI & Agentic AI Workshop
+- **Automatic Per-Row Workshop Detection** — include an optional `Workshop` (or `Course` / `Topic`) column in Excel and each participant automatically gets the exact email for their workshop
+- Upload an `.xlsx` file with **Name**, **Mobile Number**, **Email ID** (and optional **Workshop**, **Date**) — flexible column matching + built-in Sample Excel download
+- Upload a PNG/JPG/PDF certificate template; name placement, size & color are auto-detected (and customizable)
+- One-click **Generate Certificates** → saved as `Name_<Workshop>_Certificate.pdf` in `output/certificates/`
+- One-click **Test Connection**, **Save to `.env`**, **Send Test Email to Myself**, **Send All Certificates**, and **Retry Failed Only**
+- Live email preview (To, Workshop, Attachment, Subject & Body) before bulk sending
+- Email address validation before sending (supports Microsoft Graph API OAuth, Outlook/O365 SMTP, Gmail SMTP, and Custom SMTP including SSL port 465)
+- Auto-generated `Email_Sending_Report.xlsx` (including `Workshop` column) and `Error_Report.xlsx` after each send
 - `email_log.txt` — timestamped log of every send attempt
 - Dashboard: total participants, certificates generated, emails sent, failed, success rate
 - Download buttons for certificates (.zip), report, error report, and log file
-- Credentials read only from environment variables — nothing hardcoded
+- Credentials read only from environment variables / Streamlit secrets / UI — nothing hardcoded
 
 ## Setup
 
@@ -67,18 +76,21 @@ Then open the local URL Streamlit prints (usually `http://localhost:8501`).
 
 ## Usage flow
 
-1. **① Upload** — upload your Excel list and certificate template; preview the sample certificate.
-2. **② Generate Certificates** — click the button; review the generated list.
-3. **③ Send Certificates** — write your subject/body (`{{Name}}` is replaced per participant), click Send, watch the progress bar.
-4. **④ Report & Dashboard** — view KPIs and download the certificates zip, the Excel report, the error report, and the log file.
+1. **① Upload & Workshop** — select your workshop (`FDE`, `SQL`, `EXCEL AI`, `PYTHON`, `SAS`, or `GEN AI AND AGENTICS`), upload your Excel list (or include a `Workshop` column for mixed batches) and certificate template, and confirm the live preview.
+2. **② Generate** — click **Generate Certificates**; review the generated PDF list.
+3. **③ Ready-to-Send Email** — the matching workshop Subject & Body are already pre-filled automatically; inspect the live preview, optionally send yourself a test email, then click **Send All Certificates** (or **Retry Failed Only** if needed).
+4. **④ Dashboard** — view KPIs and download the certificates zip, the Excel report, the error report, and the log file.
 
 ## File structure
 
 ```
-app.py                    # Streamlit UI and orchestration
+app.py                    # Streamlit UI (Lamp Login + 6-Workshop Auto Email Suite)
+workshop_templates.py     # Ready-to-send email presets & auto-detection for all 6 workshops
+lamp_login.html           # Standalone HTML/CSS/JS Lamp Login template with interactive pull cord
 certificate_generator.py  # PIL-based certificate rendering + PDF export
-email_sender.py           # SMTP wrapper, attachment handling, email validation
-utils.py                  # Excel validation, logging, report building
+email_sender.py           # SMTP (STARTTLS/SSL) & Microsoft Graph API delivery + connection testing
+utils.py                  # Excel validation, optional Workshop/Date detection, .env saving, reports
+tests/                    # Automated unit tests
 requirements.txt
 .env.example
 ```

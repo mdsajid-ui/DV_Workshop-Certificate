@@ -266,12 +266,14 @@ def generate_certificate(
     x_position_pct: float = 0.50,
     used_names: dict = None,
     extra_fields: list = None,
+    filename_tag: str = "",
 ) -> str:
     """
     Generate one certificate for `name` and save it to `output_dir`.
     Returns the output file path. Handles duplicate names by suffixing _2, _3, etc.
     `extra_fields` (optional) stamps additional text — e.g. a registration
     number and completion date — see render_certificate_image() for the shape.
+    `filename_tag` (optional) inserts a workshop tag (e.g. SQL, FDE) into the filename.
     """
     os.makedirs(output_dir, exist_ok=True)
     used_names = used_names if used_names is not None else {}
@@ -282,9 +284,11 @@ def generate_certificate(
     )
 
     base = sanitize_filename(name)
-    used_names[base] = used_names.get(base, 0) + 1
-    suffix = "" if used_names[base] == 1 else f"_{used_names[base]}"
-    filename = f"{base}{suffix}_Certificate.pdf"
+    tag = sanitize_filename(filename_tag) if filename_tag else ""
+    key_base = f"{base}_{tag}" if tag else base
+    used_names[key_base] = used_names.get(key_base, 0) + 1
+    suffix = "" if used_names[key_base] == 1 else f"_{used_names[key_base]}"
+    filename = f"{key_base}{suffix}_Certificate.pdf"
     output_path = os.path.join(output_dir, filename)
 
     save_image_as_pdf(rendered, output_path)

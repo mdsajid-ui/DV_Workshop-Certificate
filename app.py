@@ -8,6 +8,7 @@ Run with:  streamlit run app.py
 import os
 import io
 import zipfile
+from datetime import datetime
 
 import pandas as pd
 import streamlit as st
@@ -25,9 +26,18 @@ from utils import (
     validate_excel_columns,
     normalize_records,
     build_report_dataframe,
+    get_secret,
+    save_env_settings,
     log_event,
     now_str,
     LOG_PATH,
+)
+from workshop_templates import (
+    WORKSHOP_KEYS,
+    WORKSHOP_PRESETS,
+    detect_workshop_key,
+    get_workshop_preset,
+    render_workshop_email,
 )
 
 load_dotenv()
@@ -50,221 +60,585 @@ st.set_page_config(
 
 
 # ---------------------------------------------------------------------------
-# Login gate — must run before any other UI renders
+# Login gate — Interactive Lamp Login Animation
 # ---------------------------------------------------------------------------
 def login():
+    # Build 20 randomized fireflies with organic drift coordinates
+    import random
+    firefly_spans = []
+    for i in range(20):
+        size = random.randint(3, 7)
+        dur = random.randint(28, 55)
+        del_sec = round(random.uniform(0, 4), 1)
+        x1, y1 = random.randint(5, 45), random.randint(15, 80)
+        x2, y2 = random.randint(10, 50), random.randint(10, 85)
+        x3, y3 = random.randint(5, 55), random.randint(20, 75)
+        firefly_spans.append(
+            f'<span class="lamp-firefly" style="width:{size}px; height:{size}px; '
+            f'--dur:{dur}s; --del:{del_sec}s; --x1:{x1}%; --y1:{y1}%; --x2:{x2}%; --y2:{y2}%; --x3:{x3}%; --y3:{y3}%;"></span>'
+        )
+    fireflies_html = "\n".join(firefly_spans)
+
     st.markdown(
-        """
+        f"""
         <style>
-        [data-testid="stHeader"] { background: transparent; }
-        [data-testid="stToolbar"] { display: none; }
-        #MainMenu { visibility: hidden; }
-        footer { visibility: hidden; }
+        [data-testid="stHeader"] {{ display: none !important; }}
+        [data-testid="stToolbar"] {{ display: none !important; }}
+        #MainMenu {{ visibility: hidden !important; }}
+        footer {{ visibility: hidden !important; }}
 
-        @keyframes auroraDrift {
-            0%   { transform: translate(0, 0) scale(1); }
-            50%  { transform: translate(-3%, 2%) scale(1.08); }
-            100% { transform: translate(0, 0) scale(1); }
-        }
-        @keyframes floatY {
-            0%, 100% { transform: translateY(0px); }
-            50%      { transform: translateY(-8px); }
-        }
-        @keyframes glowPulse {
-            0%, 100% { box-shadow: 0 0 0 10px rgba(45,212,191,.08), 0 12px 35px rgba(16,185,129,.35); }
-            50%      { box-shadow: 0 0 0 16px rgba(45,212,191,.14), 0 16px 44px rgba(16,185,129,.5); }
-        }
-        @keyframes shimmer {
-            0%   { background-position: -300px 0; }
-            100% { background-position: 300px 0; }
-        }
+        :root {{
+            --lamp-gold: #ffcb42;
+            --lamp-glow: rgba(255, 203, 66, 0.45);
+        }}
 
-        .stApp {
+        .stApp {{
             background:
-                radial-gradient(circle at 8% 82%, rgba(20, 184, 166, .26), transparent 30%),
-                radial-gradient(circle at 92% 78%, rgba(16, 185, 129, .22), transparent 32%),
-                radial-gradient(circle at 55% 8%, rgba(45, 212, 191, .16), transparent 40%),
-                linear-gradient(135deg, #01110d 0%, #042e24 40%, #063d2f 75%, #011a14 100%);
+                radial-gradient(circle at 24% 45%, rgba(255, 199, 39, 0.10), transparent 40%),
+                radial-gradient(circle at 80% 50%, rgba(20, 24, 38, 0.5), transparent 50%),
+                #0c0d12 !important;
             min-height: 100vh;
-            position: relative;
+            color: #ffffff;
             overflow-x: hidden;
-        }
-        .stApp::before {
-            content: "";
-            position: fixed; inset: -10%;
-            background:
-                radial-gradient(circle at 20% 30%, rgba(20,184,166,.10), transparent 35%),
-                radial-gradient(circle at 80% 70%, rgba(16,185,129,.10), transparent 35%);
-            animation: auroraDrift 16s ease-in-out infinite;
+        }}
+
+        .block-container {{
+            max-width: 1040px !important;
+            padding-top: 2.5rem !important;
+            padding-bottom: 2rem !important;
+        }}
+
+        /* ---------------- Lamp & Fireflies Scene ---------------- */
+        .lamp-scene-wrap {{
+            position: relative;
+            width: 100%;
+            height: 530px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-end;
+            user-select: none;
+            overflow: visible;
+        }}
+
+        /* Pure CSS Lamp interactive toggle switch */
+        #lamp-switch {{
+            display: none;
+        }}
+
+        /* Hanging Pull-Cord Switch */
+        .lamp-pull-cord {{
+            position: absolute;
+            top: 136px;
+            left: calc(50% + 55px);
+            z-index: 12;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            transform-origin: top center;
+            transition: transform 0.15s ease;
+        }}
+        .lamp-pull-cord:hover .cord-bead {{
+            box-shadow: 0 0 10px #ffc727;
+            transform: scale(1.15);
+        }}
+        .lamp-pull-cord:active {{
+            transform: translateY(18px);
+        }}
+        .cord-string {{
+            width: 2px;
+            height: 65px;
+            background: linear-gradient(to bottom, #777c8e, #d1d5db, #656977);
+            box-shadow: 1px 0 2px rgba(0,0,0,0.5);
+        }}
+        .cord-bead {{
+            width: 11px;
+            height: 17px;
+            border-radius: 5px;
+            background: linear-gradient(135deg, #ffe082 0%, #ffb300 50%, #8d5b00 100%);
+            border: 1px solid rgba(255, 255, 255, 0.4);
+            box-shadow: 0 2px 6px rgba(0,0,0,0.6);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }}
+        .cord-hint {{
+            position: absolute;
+            bottom: -24px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 10px;
+            font-weight: 600;
+            color: #ffcb42;
+            white-space: nowrap;
+            background: rgba(14, 15, 19, 0.9);
+            padding: 2px 7px;
+            border-radius: 4px;
+            border: 1px solid rgba(255, 203, 66, 0.3);
             pointer-events: none;
-            z-index: 0;
-        }
-        .block-container { max-width: 620px !important; padding-top: 3rem !important; padding-bottom: 1rem !important; position: relative; z-index: 1; }
+            opacity: 0;
+            transition: opacity 0.2s ease;
+        }}
+        .lamp-pull-cord:hover .cord-hint {{
+            opacity: 1;
+        }}
 
-        .login-top { display: flex; justify-content: center; margin-bottom: 22px; }
-        .login-top-badge {
-            display: inline-flex; align-items: center; gap: 9px; padding: 8px 18px;
-            border: 1px solid rgba(45,212,191,.35); border-radius: 999px; color: #99f6e4;
-            background: linear-gradient(90deg, rgba(45,212,191,.10), rgba(255,255,255,.04));
-            font-size: 12.5px; font-weight: 600; letter-spacing: .4px; text-transform: uppercase;
-            backdrop-filter: blur(12px);
-        }
-        .login-top-badge .dot { width: 6px; height: 6px; border-radius: 50%; background: #34d399; box-shadow: 0 0 0 3px rgba(52,211,153,.25); display: inline-block; }
+        /* Conical light beam */
+        .cone-beam {{
+            position: absolute;
+            top: 132px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 410px;
+            height: 360px;
+            clip-path: polygon(42% 0%, 58% 0%, 98% 100%, 2% 100%);
+            background: linear-gradient(
+                to bottom,
+                rgba(255, 222, 115, 0.65) 0%,
+                rgba(255, 199, 45, 0.35) 30%,
+                rgba(255, 185, 30, 0.16) 65%,
+                transparent 100%
+            );
+            filter: blur(12px);
+            pointer-events: none;
+            transition: opacity 0.45s ease;
+            z-index: 2;
+        }}
+        .cone-beam-core {{
+            position: absolute;
+            top: 134px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 300px;
+            height: 340px;
+            clip-path: polygon(44% 0%, 56% 0%, 88% 100%, 12% 100%);
+            background: linear-gradient(
+                to bottom,
+                rgba(255, 250, 210, 0.75) 0%,
+                rgba(255, 218, 90, 0.35) 40%,
+                transparent 100%
+            );
+            filter: blur(6px);
+            pointer-events: none;
+            transition: opacity 0.45s ease;
+            z-index: 3;
+        }}
 
-        .brand-wrap { text-align: center; margin: 5px auto 30px; }
-        .dv-logo {
-            width: 78px; height: 78px; margin: 0 auto 20px; border-radius: 20px;
-            display: flex; align-items: center; justify-content: center; color: white;
-            font-size: 32px; font-weight: 800; letter-spacing: -2px;
-            background: linear-gradient(150deg, #2dd4bf 0%, #10b981 55%, #065f46 100%);
-            border: 1px solid rgba(255,255,255,.28);
-            box-shadow: 0 18px 45px rgba(16,185,129,.35), inset 0 1px 0 rgba(255,255,255,.25);
-            position: relative;
-            animation: floatY 5s ease-in-out infinite;
-        }
-        .dv-logo:after {
-            content: ""; position: absolute; right: -2px; top: -2px; width: 26px; height: 26px;
-            border-radius: 0 20px 0 20px; background: #ea1313;
-            box-shadow: 0 2px 8px rgba(234,19,19,.5);
-        }
-        .brand-title {
-            font-size: clamp(30px, 4.2vw, 46px); line-height: 1.1; font-weight: 800; letter-spacing: -1.6px; margin: 0;
-            background: linear-gradient(90deg, #ffffff 20%, #99f6e4 50%, #34d399 80%);
-            -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
-        }
-        .brand-subtitle { color: rgba(220,252,241,.72); font-size: 15.5px; margin-top: 11px; letter-spacing: .1px; }
+        /* Table floor light pool */
+        .floor-light {{
+            position: absolute;
+            bottom: 30px;
+            width: 360px;
+            height: 70px;
+            border-radius: 50%;
+            background: radial-gradient(ellipse at center, rgba(255, 215, 75, 0.5) 0%, rgba(255, 195, 40, 0.18) 50%, transparent 80%);
+            filter: blur(10px);
+            pointer-events: none;
+            transition: opacity 0.45s ease;
+            z-index: 1;
+        }}
 
-        .login-card {
-            max-width: 560px; margin: 0 auto; padding: 38px 38px 32px; border-radius: 26px;
-            background: linear-gradient(155deg, rgba(255,255,255,.11), rgba(255,255,255,.03));
-            border: 1px solid rgba(255,255,255,.16);
-            box-shadow: 0 32px 90px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.10);
-            backdrop-filter: blur(26px);
-            position: relative;
+        /* Lamp head */
+        .head-finial {{
+            position: absolute;
+            top: 72px;
+            width: 14px;
+            height: 10px;
+            background: linear-gradient(to right, #1b1c20, #3c3e47, #1b1c20);
+            border-radius: 5px 5px 0 0;
+            z-index: 6;
+        }}
+        .head-shade {{
+            position: absolute;
+            top: 80px;
+            width: 165px;
+            height: 54px;
+            background: linear-gradient(175deg, #2b2d35 0%, #15161a 75%, #0e0f13 100%);
+            border-radius: 90px 90px 6px 6px;
+            box-shadow: inset 0 2px 3px rgba(255,255,255,0.22), inset 0 -2px 4px rgba(0,0,0,0.8), 0 8px 24px rgba(0,0,0,0.7);
+            border: 1px solid rgba(255,255,255,0.08);
             overflow: hidden;
-        }
-        .login-card:before {
-            content: ""; position: absolute; top: 0; left: -100%; width: 60%; height: 100%;
-            background: linear-gradient(90deg, transparent, rgba(255,255,255,.06), transparent);
-            transform: skewX(-20deg);
-        }
+            z-index: 6;
+        }}
+        .head-shade::before {{
+            content: "";
+            position: absolute;
+            top: 6px;
+            left: 18px;
+            width: 125px;
+            height: 18px;
+            border-radius: 50%;
+            background: linear-gradient(to bottom, rgba(255, 255, 255, 0.12), transparent);
+            filter: blur(1px);
+        }}
+        .head-rim {{
+            position: absolute;
+            bottom: 0; left: 0; right: 0;
+            height: 8px;
+            background: linear-gradient(to right, #453512 0%, #ffeaa7 50%, #453512 100%);
+            box-shadow: 0 0 15px 4px rgba(255, 210, 60, 0.85);
+            border-radius: 0 0 6px 6px;
+            transition: all 0.4s ease;
+        }}
+        .head-bulb {{
+            position: absolute;
+            top: 124px;
+            width: 44px;
+            height: 20px;
+            border-radius: 50%;
+            background: #ffffff;
+            box-shadow: 0 0 20px 8px #ffea79, 0 0 45px 18px rgba(255, 195, 30, 0.75);
+            transition: all 0.4s ease;
+            z-index: 5;
+        }}
 
-        .lock-circle {
-            width: 72px; height: 72px; margin: 0 auto 18px; border-radius: 50%;
-            display: flex; align-items: center; justify-content: center; font-size: 30px;
-            background: linear-gradient(135deg, #2dd4bf, #10b981 60%, #065f46);
-            animation: glowPulse 3s ease-in-out infinite;
-        }
-        .welcome-title {
-            text-align: center; font-size: 27px; font-weight: 750; margin: 0;
-            background: linear-gradient(90deg, #ffffff, #d1fae5);
-            -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
-        }
-        .welcome-text { text-align: center; color: rgba(232,238,255,.68); margin: 8px 0 26px; font-size: 14.5px; }
+        /* Stand & Base */
+        .lamp-stem {{
+            position: absolute;
+            top: 132px;
+            width: 7px;
+            height: 350px;
+            background: linear-gradient(to right, #111215, #3a3c46, #16171c);
+            box-shadow: inset 1px 0 0 rgba(255,255,255,0.12), 2px 0 8px rgba(0,0,0,0.6);
+            border-radius: 3px;
+            z-index: 4;
+        }}
+        .lamp-foot {{
+            position: absolute;
+            bottom: 42px;
+            width: 135px;
+            height: 15px;
+            background: linear-gradient(180deg, #373943 0%, #15161a 60%, #0d0e12 100%);
+            border-radius: 70px / 12px;
+            border: 1px solid rgba(255,255,255,0.14);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.8), inset 0 2px 3px rgba(255,255,255,0.25);
+            z-index: 4;
+        }}
 
-        .stTextInput > label { color: #6ee7d1 !important; font-weight: 600 !important; font-size: 13.5px !important; letter-spacing: .2px; text-transform: uppercase; }
-        .stTextInput > div > div {
-            background: rgba(2,20,16,.45) !important; border: 1px solid rgba(255,255,255,.16) !important;
-            border-radius: 13px !important; min-height: 54px !important; transition: .2s ease;
-        }
-        .stTextInput > div > div:focus-within {
-            border-color: #2dd4bf !important; box-shadow: 0 0 0 3px rgba(45,212,191,.18) !important;
-        }
-        .stTextInput input { color: #ffffff !important; font-size: 15px !important; }
-        .stTextInput input::placeholder { color: rgba(255,255,255,.38) !important; }
+        /* Pure CSS Lamp OFF state via checkbox toggle */
+        #lamp-switch:not(:checked) ~ .cone-beam,
+        #lamp-switch:not(:checked) ~ .cone-beam-core,
+        #lamp-switch:not(:checked) ~ .floor-light {{
+            opacity: 0 !important;
+        }}
+        #lamp-switch:not(:checked) ~ .head-bulb {{
+            background: #25272e !important;
+            box-shadow: none !important;
+        }}
+        #lamp-switch:not(:checked) ~ .head-shade .head-rim {{
+            background: #1c1d22 !important;
+            box-shadow: none !important;
+        }}
+        #lamp-switch:not(:checked) ~ .fireflies-layer .lamp-firefly {{
+            opacity: 0.12 !important;
+            box-shadow: 0 0 3px rgba(255, 215, 64, 0.3) !important;
+        }}
 
-        .login-actions { display: flex; justify-content: space-between; align-items: center; color: rgba(238,243,255,.70); font-size: 13px; margin: 4px 2px 20px; }
-        .remember { display: flex; gap: 7px; align-items: center; }
-        .remember .tick { color: #34d399; font-weight: 800; }
-        .login-actions .secure-access { display: flex; align-items: center; gap: 6px; color: #6ee7d1; font-weight: 600; }
+        /* Fireflies Layer */
+        .fireflies-layer {{
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            overflow: hidden;
+            z-index: 3;
+        }}
+        .lamp-firefly {{
+            position: absolute;
+            border-radius: 50%;
+            background: #ffe57f;
+            box-shadow: 0 0 6px 2px rgba(255, 215, 64, 0.9), 0 0 14px 4px rgba(255, 180, 0, 0.4);
+            animation: fireflyFloat var(--dur, 35s) ease-in-out infinite var(--del, 0s);
+        }}
+        @keyframes fireflyFloat {{
+            0% {{ transform: translate(var(--x1), var(--y1)) scale(0.6); opacity: 0.2; }}
+            33% {{ transform: translate(var(--x2), var(--y2)) scale(1.1); opacity: 0.9; }}
+            66% {{ transform: translate(var(--x3), var(--y3)) scale(0.8); opacity: 0.95; }}
+            100% {{ transform: translate(var(--x1), var(--y1)) scale(0.6); opacity: 0.2; }}
+        }}
 
-        .secure-line { display: flex; align-items: center; gap: 14px; color: rgba(236,242,255,.75); margin-top: 26px; font-size: 12.5px; text-transform: uppercase; letter-spacing: .6px; font-weight: 600; }
-        .secure-line:before, .secure-line:after { content: ""; height: 1px; flex: 1; background: linear-gradient(90deg, transparent, rgba(255,255,255,.18), transparent); }
-        .secure-content {
-            display: flex; align-items: center; gap: 13px; margin-top: 20px; padding: 15px 16px; border-radius: 14px;
-            background: linear-gradient(120deg, rgba(52,211,153,.08), rgba(4,19,55,.30));
-            border: 1px solid rgba(52,211,153,.18);
-            color: rgba(235,241,255,.75); font-size: 13px;
-        }
-        .secure-icon { font-size: 24px; }
-        .login-footer { text-align: center; color: rgba(225,233,255,.48); font-size: 12px; margin: 28px auto 6px; }
-        .help-footer { max-width: 560px; margin: 18px auto 0; padding: 16px 18px; border-top: 1px solid rgba(255,255,255,.10); display: flex; justify-content: space-between; color: rgba(230,237,255,.55); font-size: 13px; }
+        /* ---------------- Right Login Card ---------------- */
+        .login-card-container {{
+            background: rgba(24, 25, 30, 0.92);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 28px;
+            padding: 38px 34px 28px;
+            box-shadow: 0 30px 80px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(24px);
+            margin-top: 10px;
+        }}
 
-        .stButton > button {
-            width: 100% !important; min-height: 56px !important; border: 0 !important; border-radius: 13px !important;
-            color: white !important; font-size: 16px !important; font-weight: 750 !important; letter-spacing: .2px;
-            background: linear-gradient(90deg, #065f46 0%, #10b981 45%, #2dd4bf 75%, #5eead4 100%) !important;
-            background-size: 200% auto !important;
-            box-shadow: 0 14px 34px rgba(16,185,129,.38) !important;
-            transition: transform .18s ease, box-shadow .18s ease, background-position .4s ease !important;
-        }
-        .stButton > button:hover {
-            transform: translateY(-2px); background-position: right center !important;
-            box-shadow: 0 18px 44px rgba(45,212,191,.35) !important;
-        }
-        .stButton > button:active { transform: translateY(0px) scale(.99); }
+        .login-card-header {{
+            text-align: center;
+            margin-bottom: 24px;
+        }}
+        .login-card-header h2 {{
+            font-size: 29px;
+            font-weight: 800;
+            letter-spacing: -0.6px;
+            color: #ffffff;
+            margin: 0 0 6px;
+        }}
+        .login-card-header p {{
+            color: #848794;
+            font-size: 13.5px;
+            font-weight: 500;
+            margin: 0;
+        }}
 
-        @media (max-width: 700px) {
-            .block-container { padding: 1rem !important; }
-            .login-card { padding: 26px 22px 24px; }
-            .brand-title { font-size: 30px; }
-            .help-footer { flex-direction: column; gap: 8px; text-align: center; }
-        }
+        /* Streamlit Input field overrides */
+        .stTextInput {{
+            margin-bottom: 12px !important;
+        }}
+        .stTextInput > label {{
+            color: #ffcb42 !important;
+            font-weight: 600 !important;
+            font-size: 13px !important;
+            letter-spacing: .2px;
+            margin-bottom: 5px !important;
+        }}
+        .stTextInput > div > div {{
+            background: #14151a !important;
+            border: 1px solid rgba(255, 255, 255, 0.1) !important;
+            border-radius: 14px !important;
+            min-height: 52px !important;
+            transition: all 0.2s ease !important;
+        }}
+        .stTextInput > div > div:focus-within {{
+            border-color: rgba(255, 199, 39, 0.7) !important;
+            background: #171920 !important;
+            box-shadow: 0 0 0 3.5px rgba(255, 199, 39, 0.14) !important;
+        }}
+        .stTextInput input {{
+            color: #ffffff !important;
+            font-size: 14.5px !important;
+            padding: 0 16px !important;
+        }}
+        .stTextInput input::placeholder {{
+            color: #555866 !important;
+            font-weight: 500 !important;
+        }}
+
+        .login-actions {{
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: rgba(238, 243, 255, 0.70);
+            font-size: 12.5px;
+            margin: 6px 2px 18px;
+        }}
+        .login-actions .remember {{
+            display: flex;
+            gap: 6px;
+            align-items: center;
+        }}
+        .login-actions .remember .tick {{
+            color: #ffc727;
+            font-weight: 800;
+        }}
+        .login-actions .secure-access {{
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            color: #ffcb42;
+            font-weight: 600;
+        }}
+
+        /* Golden Sign-in Button */
+        .stButton > button {{
+            width: 100% !important;
+            min-height: 52px !important;
+            border: 0 !important;
+            border-radius: 14px !important;
+            color: #121316 !important;
+            font-size: 15.5px !important;
+            font-weight: 750 !important;
+            letter-spacing: 0.2px !important;
+            background: #ffc727 !important;
+            box-shadow: 0 8px 24px rgba(255, 199, 39, 0.32) !important;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+            margin-top: 6px !important;
+        }}
+        .stButton > button:hover {{
+            background: #ffcf43 !important;
+            transform: translateY(-2px) !important;
+            box-shadow: 0 12px 28px rgba(255, 199, 39, 0.42) !important;
+        }}
+        .stButton > button:active {{
+            transform: translateY(0px) scale(0.99) !important;
+        }}
+
+        /* Divider */
+        .card-divider {{
+            display: flex;
+            align-items: center;
+            text-align: center;
+            margin: 22px 0 18px;
+            color: #555866;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.8px;
+        }}
+        .card-divider::before,
+        .card-divider::after {{
+            content: '';
+            flex: 1;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }}
+        .card-divider span {{
+            padding: 0 12px;
+        }}
+
+        /* Social Pill Buttons */
+        .social-grid {{
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 16px;
+        }}
+        .social-pill {{
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            height: 46px;
+            background: #14151a;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            color: #d1d5db;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: none;
+            transition: all 0.2s ease;
+        }}
+        .social-pill:hover {{
+            background: #1c1e26;
+            border-color: rgba(255, 255, 255, 0.2);
+            color: #ffffff;
+            transform: translateY(-1.5px);
+        }}
+
+        .lamp-card-footer {{
+            text-align: center;
+            font-size: 11.5px;
+            color: #555866;
+            margin-top: 14px;
+        }}
+        .lamp-card-footer span.author {{
+            color: #ffc727;
+            font-weight: 600;
+        }}
+
+        @media (max-width: 820px) {{
+            .lamp-scene-wrap {{
+                height: 380px;
+            }}
+            .cone-beam {{ width: 300px; height: 260px; }}
+            .cone-beam-core {{ width: 220px; height: 240px; }}
+            .head-shade {{ width: 135px; height: 44px; }}
+            .lamp-stem {{ height: 250px; }}
+            .lamp-pull-cord {{ left: calc(50% + 45px); top: 120px; }}
+        }}
         </style>
-
-        <div class="login-top"><div class="login-top-badge"><span class="dot"></span> Secure Login</div></div>
-        <div class="brand-wrap">
-            <div class="dv-logo">DV</div>
-            <div class="brand-title">Certificate Email Automation</div>
-            <div class="brand-subtitle">Automated certificate generation and email delivery</div>
-        </div>
-        <div class="login-card">
-            <div class="lock-circle">🔒</div>
-            <div class="welcome-title">Welcome Back!</div>
-            <div class="welcome-text">Please sign in to continue to your dashboard</div>
-        </div>
         """,
         unsafe_allow_html=True,
     )
 
-    username = st.text_input("Username", value="", placeholder="Enter your email address", key="login_username")
-    password = st.text_input("Password", type="password", placeholder="Enter your password", key="login_password")
+    col_lamp, col_login = st.columns([1.1, 1], gap="large")
 
-    st.markdown(
-        '<div class="login-actions"><span class="remember"><span class="tick">✓</span> Keep me signed in</span>'
-        '<span class="secure-access">🔐 Secure access</span></div>',
-        unsafe_allow_html=True,
-    )
-
-    if st.button("🚀  Login", key="login_button"):
-        # Credentials come from Streamlit secrets / environment variables only —
-        # never hardcoded in source, since this repo is public on GitHub.
-        valid_username = os.environ.get("APP_USERNAME", "")
-        valid_password = os.environ.get("APP_PASSWORD", "")
-
-        if not valid_username or not valid_password:
-            st.error("⚠️ Login is not configured. Set APP_USERNAME and APP_PASSWORD in secrets.")
-        elif username == valid_username and password == valid_password:
-            st.session_state["logged_in"] = True
-            st.rerun()
-        else:
-            st.error("❌ Invalid username or password")
-
-    st.markdown(
-        """
-        <div class="secure-line">Secure Access</div>
-        <div class="secure-content">
-            <span class="secure-icon">🛡️</span>
-            <div>
-                <strong style="color:#eef4ff;">Your connection is protected</strong><br>
-                <span>Authorized access only · DV Analytics Certificate & Email Suite</span>
+    with col_lamp:
+        st.markdown(
+            f"""
+            <div class="lamp-scene-wrap">
+                <input type="checkbox" id="lamp-switch" checked />
+                <label for="lamp-switch" class="lamp-pull-cord" title="Click to toggle light">
+                    <div class="cord-string"></div>
+                    <div class="cord-bead"></div>
+                    <div class="cord-hint">Pull switch</div>
+                </label>
+                <div class="cone-beam"></div>
+                <div class="cone-beam-core"></div>
+                <div class="floor-light"></div>
+                <div class="head-finial"></div>
+                <div class="head-shade">
+                    <div class="head-rim"></div>
+                </div>
+                <div class="head-bulb"></div>
+                <div class="lamp-stem"></div>
+                <div class="lamp-foot"></div>
+                <div class="fireflies-layer">
+                    {fireflies_html}
+                </div>
             </div>
-        </div>
-        <div class="login-footer">© 2026 DV Analytics · Certificate &amp; Email Automation Suite</div>
-        <div class="help-footer"><span>DV Analytics</span><span>Need help? Contact your administrator</span></div>
-        """,
-        unsafe_allow_html=True,
-    )
+            """,
+            unsafe_allow_html=True,
+        )
+
+    with col_login:
+        st.markdown(
+            """
+            <div class="login-card-container">
+                <div class="login-card-header">
+                    <h2>Welcome Back</h2>
+                    <p>Enter your details to access your account</p>
+                </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        username = st.text_input("Username", value="", placeholder="Enter your email address", key="login_username")
+        password = st.text_input("Password", type="password", placeholder="Enter your password", key="login_password")
+
+        st.markdown(
+            """
+            <div class="login-actions">
+                <span class="remember"><span class="tick">✓</span> Keep me signed in</span>
+                <span class="secure-access">🔐 Secure access</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        if st.button("🚀  Login", key="login_button", use_container_width=True):
+            valid_username = get_secret("APP_USERNAME", "")
+            valid_password = get_secret("APP_PASSWORD", "")
+
+            if not valid_username or not valid_password:
+                st.error("⚠️ Login is not configured. Set APP_USERNAME and APP_PASSWORD in .env or Streamlit secrets.")
+            elif username == valid_username and password == valid_password:
+                st.session_state["logged_in"] = True
+                st.rerun()
+            else:
+                st.error("❌ Invalid username or password")
+
+        st.markdown(
+            """
+                <div class="card-divider">
+                    <span>OR CONTINUE WITH</span>
+                </div>
+                <div class="social-grid">
+                    <div class="social-pill" onclick="alert('Google sign-in is enabled in enterprise mode')">
+                        <svg width="17" height="17" viewBox="0 0 24 24">
+                            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
+                            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
+                        </svg>
+                        <span>Google</span>
+                    </div>
+                    <div class="social-pill" onclick="alert('GitHub sign-in is enabled in enterprise mode')">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
+                            <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/>
+                        </svg>
+                        <span>GitHub</span>
+                    </div>
+                </div>
+                <div class="lamp-card-footer">
+                    <span>DV Analytics · Inspired by <span class="author">@Devbymansi</span></span>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
     return st.session_state.get("logged_in", False)
 
@@ -272,6 +646,7 @@ def login():
 if not st.session_state.get("logged_in", False):
     login()
     st.stop()
+
 
 
 NAVY = "#0B1B4D"
@@ -496,6 +871,32 @@ st.markdown(
         }}
         section[data-testid="stSidebar"] * {{ color: #EAF0FF !important; }}
         section[data-testid="stSidebar"] hr {{ border-color: rgba(255,255,255,.12) !important; }}
+
+        /* ---------- Workshop Preset Banner ---------- */
+        .dv-preset-banner {{
+            background: linear-gradient(135deg, rgba(52,211,153,.13), rgba(59,140,255,.12));
+            border: 1px solid rgba(52,211,153,.32);
+            border-radius: 14px;
+            padding: 14px 18px;
+            margin: 10px 0 16px;
+            font-size: 13.5px;
+            line-height: 1.55;
+            color: #EAF0FF;
+        }}
+        .dv-preset-banner strong {{ color: #ffffff; }}
+        .dv-pill-row {{
+            display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 6px;
+        }}
+        .dv-ws-pill {{
+            display: inline-block; padding: 4px 11px; border-radius: 999px;
+            font-size: 11.5px; font-weight: 600;
+            background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.16);
+            color: #C9D6FF;
+        }}
+        .dv-ws-pill.active {{
+            background: rgba(59,140,255,.26); border-color: rgba(59,140,255,.65);
+            color: #ffffff;
+        }}
     </style>
 
     <div class="dv-hero">
@@ -528,11 +929,19 @@ def card_end():
 # ---------------------------------------------------------------------------
 # Session state & Email Provider Configuration
 # ---------------------------------------------------------------------------
-env_email = os.environ.get("SMTP_EMAIL", "md.sajid@dvdataanalytics.com")
-env_host = os.environ.get("SMTP_HOST", "smtp.office365.com")
-env_has_graph = bool(os.environ.get("MS_TENANT_ID") and os.environ.get("MS_CLIENT_ID") and os.environ.get("MS_CLIENT_SECRET"))
+env_email = get_secret("SMTP_EMAIL", "md.sajid@dvdataanalytics.com")
+env_host = get_secret("SMTP_HOST", "smtp.office365.com")
+env_sender_name = get_secret("SMTP_SENDER_NAME", "DV Analytics Team")
+env_has_graph = bool(
+    get_secret("MS_TENANT_ID") and get_secret("MS_CLIENT_ID") and get_secret("MS_CLIENT_SECRET")
+)
 
-default_provider = "Outlook / Office 365 (SMTP)"
+if env_has_graph:
+    default_provider = "Microsoft Graph API (Office 365 OAuth)"
+elif "gmail" in env_host.lower():
+    default_provider = "Gmail (SMTP)"
+else:
+    default_provider = "Outlook / Office 365 (SMTP)"
 
 defaults = {
     "records": [],
@@ -545,25 +954,97 @@ defaults = {
     "y_pos_pct": 50,
     "text_color_hex": "#0B1B4D",
     "confirmed_params": None,
+    "selected_workshop": WORKSHOP_KEYS[0],
+    "workshop_date": datetime.now().strftime("%d-%b-%Y"),
+    "email_mode": "⚡ Ready-to-Send Workshop Preset (Auto)",
+    "auto_match_excel_workshop": True,
+    "custom_email_subject": WORKSHOP_PRESETS[WORKSHOP_KEYS[0]]["subject"],
+    "custom_email_body": WORKSHOP_PRESETS[WORKSHOP_KEYS[0]]["body"],
     "smtp_provider": default_provider,
     "smtp_email": env_email,
-    "smtp_password": os.environ.get("SMTP_PASSWORD", ""),
+    "smtp_password": get_secret("SMTP_PASSWORD", ""),
+    "smtp_sender_name": env_sender_name,
     "smtp_host": env_host,
-    "smtp_port": int(os.environ.get("SMTP_PORT", "587")),
-    "ms_tenant_id": os.environ.get("MS_TENANT_ID", ""),
-    "ms_client_id": os.environ.get("MS_CLIENT_ID", ""),
-    "ms_client_secret": os.environ.get("MS_CLIENT_SECRET", ""),
-    "ms_sender_email": os.environ.get("MS_SENDER_EMAIL", env_email),
+    "smtp_port": int(get_secret("SMTP_PORT", "587") or 587),
+    "ms_tenant_id": get_secret("MS_TENANT_ID", ""),
+    "ms_client_id": get_secret("MS_CLIENT_ID", ""),
+    "ms_client_secret": get_secret("MS_CLIENT_SECRET", ""),
+    "ms_sender_email": get_secret("MS_SENDER_EMAIL", env_email),
 }
 for k, v in defaults.items():
     if k not in st.session_state:
         st.session_state[k] = v
 
 
+def _sync_workshop_from_tab1():
+    chosen = st.session_state.ui_workshop_tab1
+    st.session_state.selected_workshop = chosen
+    st.session_state.ui_workshop_tab3 = chosen
+
+
+def _sync_workshop_from_tab3():
+    chosen = st.session_state.ui_workshop_tab3
+    st.session_state.selected_workshop = chosen
+    st.session_state.ui_workshop_tab1 = chosen
+
+
+def resolve_record_workshop(rec: dict, use_excel_col: bool = True) -> str:
+    """Resolve the workshop key for one participant record."""
+    fallback_ws = st.session_state.get("selected_workshop", WORKSHOP_KEYS[0])
+    if use_excel_col:
+        raw_ws = str(rec.get("Workshop", "")).strip()
+        if raw_ws:
+            detected = detect_workshop_key(raw_ws)
+            if detected:
+                return detected
+    return fallback_ws
+
+
+def get_active_email_for_record(rec: dict) -> tuple[str, str, str]:
+    """
+    Return (resolved_workshop_key, rendered_subject, rendered_body) for a participant.
+    Automatically uses the official workshop preset (including per-row Excel
+    auto-detection when enabled) or the user's custom template.
+    """
+    mode = st.session_state.get("email_mode", "⚡ Ready-to-Send Workshop Preset (Auto)")
+    use_excel = st.session_state.get("auto_match_excel_workshop", True)
+    ws_key = resolve_record_workshop(rec, use_excel_col=use_excel)
+    date_val = str(rec.get("Date", "")).strip() or st.session_state.get("workshop_date", datetime.now().strftime("%d-%b-%Y"))
+
+    if mode == "✏️ Custom Email":
+        subj_tpl = st.session_state.get("custom_email_subject", WORKSHOP_PRESETS[ws_key]["subject"])
+        body_tpl = st.session_state.get("custom_email_body", WORKSHOP_PRESETS[ws_key]["body"])
+        subj, body = render_workshop_email(
+            ws_key,
+            name=rec["Name"],
+            email=rec.get("Email ID", ""),
+            mobile=rec.get("Mobile Number", ""),
+            date_str=date_val,
+            custom_subject=subj_tpl,
+            custom_body=body_tpl,
+        )
+        return ws_key, subj, body
+
+    # Ready-to-Send Workshop Preset (Auto): use any live edits stored for this preset key, or official default
+    subj_tpl = st.session_state.get(f"preset_subj_{ws_key}", WORKSHOP_PRESETS[ws_key]["subject"])
+    body_tpl = st.session_state.get(f"preset_body_{ws_key}", WORKSHOP_PRESETS[ws_key]["body"])
+    subj, body = render_workshop_email(
+        ws_key,
+        name=rec["Name"],
+        email=rec.get("Email ID", ""),
+        mobile=rec.get("Mobile Number", ""),
+        date_str=date_val,
+        custom_subject=subj_tpl,
+        custom_body=body_tpl,
+    )
+    return ws_key, subj, body
+
+
 def get_smtp_config() -> SMTPConfig:
     provider = st.session_state.get("smtp_provider", default_provider)
     email = st.session_state.get("smtp_email", "").strip()
     password = st.session_state.get("smtp_password", "")
+    sender_name = st.session_state.get("smtp_sender_name", "DV Analytics Team").strip() or "DV Analytics Team"
 
     if "Outlook" in provider:
         host = "smtp.office365.com"
@@ -575,7 +1056,7 @@ def get_smtp_config() -> SMTPConfig:
         host = st.session_state.get("smtp_host", "smtp.office365.com")
         port = int(st.session_state.get("smtp_port", 587))
 
-    return SMTPConfig(host=host, port=port, username=email, password=password)
+    return SMTPConfig(host=host, port=port, username=email, password=password, sender_name=sender_name)
 
 
 def get_graph_config() -> GraphConfig:
@@ -603,6 +1084,101 @@ def get_email_sender():
         return EmailSender(get_smtp_config())
 
 
+def _build_sample_excel_bytes() -> bytes:
+    """Create a downloadable sample Excel file covering all 6 workshops."""
+    sample_rows = [
+        {"Name": "Aarav Sharma", "Mobile Number": "9876543210", "Email ID": "aarav.sharma@example.com", "Workshop": "FDE"},
+        {"Name": "Ananya Patel", "Mobile Number": "9812345678", "Email ID": "ananya.patel@example.com", "Workshop": "SQL"},
+        {"Name": "Rohan Verma", "Mobile Number": "9823456789", "Email ID": "rohan.verma@example.com", "Workshop": "EXCEL AI"},
+        {"Name": "Priya Nair", "Mobile Number": "9834567890", "Email ID": "priya.nair@example.com", "Workshop": "PYTHON"},
+        {"Name": "Vikram Das", "Mobile Number": "9845678901", "Email ID": "vikram.das@example.com", "Workshop": "SAS"},
+        {"Name": "Sneha Reddy", "Mobile Number": "9856789012", "Email ID": "sneha.reddy@example.com", "Workshop": "GEN AI AND AGENTICS"},
+    ]
+    buf = io.BytesIO()
+    pd.DataFrame(sample_rows).to_excel(buf, index=False)
+    return buf.getvalue()
+
+
+def _dispatch_batch(records: list, cert_paths: dict, indices_to_send: list, existing_results: list = None):
+    """Send emails for the requested record indices and persist Excel reports."""
+    progress = st.progress(0, text="Connecting to email service...")
+    sender = get_email_sender()
+    connect_error = ""
+    try:
+        sender.connect()
+    except Exception as e:
+        connect_error = str(e)
+        st.error(f"Could not connect to email service: {e}")
+        sender = None
+
+    # Map existing results by index when retrying failed rows
+    results_by_idx = {}
+    if existing_results and len(existing_results) == len(records):
+        for idx, r in enumerate(existing_results):
+            results_by_idx[idx] = dict(r)
+
+    total_to_send = max(len(indices_to_send), 1)
+    for step_num, i in enumerate(indices_to_send, start=1):
+        rec = records[i]
+        name = rec["Name"]
+        mobile = rec.get("Mobile Number", "")
+        email = rec.get("Email ID", "")
+        cert_path = cert_paths.get(i, cert_paths.get(name))
+        ws_key, rendered_subject, rendered_body = get_active_email_for_record(rec)
+
+        row = {
+            "Name": name,
+            "Mobile Number": mobile,
+            "Email ID": email,
+            "Workshop": ws_key,
+            "Certificate Generated": "Yes" if cert_path else "No",
+            "Email Sent": "No",
+            "Sent Date & Time": "",
+            "Error Message": "",
+        }
+
+        progress.progress(step_num / total_to_send, text=f"Sending {step_num} of {total_to_send} — {name} ({ws_key})")
+
+        if not cert_path:
+            row["Error Message"] = "Certificate not generated"
+            log_event(email, "SKIPPED", "Certificate not generated")
+            results_by_idx[i] = row
+            continue
+        if not is_valid_email(email):
+            row["Error Message"] = "Invalid email address"
+            log_event(email, "FAILED", "Invalid email address")
+            results_by_idx[i] = row
+            continue
+        if sender is None:
+            row["Error Message"] = connect_error or "Email connection unavailable"
+            results_by_idx[i] = row
+            continue
+
+        try:
+            sender.send(email, rendered_subject, rendered_body, cert_path)
+            row["Email Sent"] = "Yes"
+            row["Sent Date & Time"] = now_str()
+            log_event(email, f"SENT ({ws_key})")
+        except Exception as e:
+            row["Error Message"] = str(e)
+            log_event(email, f"FAILED ({ws_key})", str(e))
+
+        results_by_idx[i] = row
+
+    if sender is not None:
+        sender.close()
+
+    results = [results_by_idx[i] for i in sorted(results_by_idx.keys())]
+    st.session_state.results = results
+    progress.empty()
+
+    report_df = build_report_dataframe(results)
+    report_df.to_excel(REPORT_PATH, index=False)
+    errors_df = report_df[report_df["Error Message"] != ""]
+    errors_df.to_excel(ERROR_REPORT_PATH, index=False)
+    return results
+
+
 # ---------------------------------------------------------------------------
 # Sidebar — Email & Provider Configuration
 # ---------------------------------------------------------------------------
@@ -611,7 +1187,7 @@ with st.sidebar:
     configured = is_email_configured()
 
     if configured:
-        st.markdown('<span class="dv-badge dv-badge-ok">● Connected</span>', unsafe_allow_html=True)
+        st.markdown('<span class="dv-badge dv-badge-ok">● Ready to Send</span>', unsafe_allow_html=True)
         current_p = st.session_state.get("smtp_provider", default_provider)
         if current_p == "Microsoft Graph API (Office 365 OAuth)":
             st.caption(f"**{st.session_state.ms_sender_email}**\nvia Microsoft Graph API")
@@ -620,6 +1196,8 @@ with st.sidebar:
             st.caption(f"**{cfg.username}**\nvia `{cfg.host}:{cfg.port}`")
     else:
         st.markdown('<span class="dv-badge dv-badge-warn">● Not configured</span>', unsafe_allow_html=True)
+
+    st.caption(f"🎯 Active Workshop: **{st.session_state.selected_workshop}**")
 
     with st.expander("⚙️ Account & Provider Settings", expanded=not configured):
         provider_options = [
@@ -676,6 +1254,14 @@ with st.sidebar:
             )
             st.session_state.smtp_password = pass_val
 
+            sender_name_val = st.text_input(
+                "Sender Display Name",
+                value=st.session_state.smtp_sender_name,
+                placeholder="DV Analytics Team",
+                key="ui_smtp_sender_name",
+            )
+            st.session_state.smtp_sender_name = sender_name_val
+
             if selected_provider == "Custom SMTP":
                 host_val = st.text_input("SMTP Host", value=st.session_state.smtp_host, key="ui_smtp_host")
                 port_val = st.number_input("SMTP Port", value=st.session_state.smtp_port, min_value=1, max_value=65535, key="ui_smtp_port")
@@ -695,19 +1281,107 @@ with st.sidebar:
                     "- Create an **App Password** at [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords)."
                 )
 
+        sb1, sb2 = st.columns(2)
+        with sb1:
+            if st.button("🔌 Test", key="btn_test_conn", use_container_width=True, disabled=not is_email_configured()):
+                try:
+                    msg = get_email_sender().test_connection()
+                    st.success(f"✅ {msg}")
+                except Exception as e:
+                    st.error(f"❌ Connection failed: {e}")
+        with sb2:
+            if st.button("💾 Save .env", key="btn_save_env", use_container_width=True, disabled=not is_email_configured()):
+                if selected_provider == "Microsoft Graph API (Office 365 OAuth)":
+                    payload = {
+                        "MS_TENANT_ID": st.session_state.ms_tenant_id,
+                        "MS_CLIENT_ID": st.session_state.ms_client_id,
+                        "MS_CLIENT_SECRET": st.session_state.ms_client_secret,
+                        "MS_SENDER_EMAIL": st.session_state.ms_sender_email,
+                    }
+                else:
+                    cfg = get_smtp_config()
+                    payload = {
+                        "SMTP_HOST": cfg.host,
+                        "SMTP_PORT": str(cfg.port),
+                        "SMTP_EMAIL": cfg.username,
+                        "SMTP_PASSWORD": cfg.password,
+                        "SMTP_SENDER_NAME": cfg.sender_name,
+                    }
+                try:
+                    save_env_settings(payload)
+                    st.success("✅ Saved locally to .env — auto-loads next time!")
+                except Exception as e:
+                    st.error(f"❌ Could not save .env: {e}")
+
     st.divider()
-    st.caption("DV Analytics · Certificate & Email Suite")
+    st.caption("DV Analytics · Workshop Certificate & Email Suite")
 
 tab1, tab2, tab3, tab4 = st.tabs(
-    ["①  Upload", "②  Generate", "③  Send", "④  Dashboard"]
+    ["①  Upload & Workshop", "②  Generate", "③  Ready-to-Send Email", "④  Dashboard"]
 )
 
 # ---------------------------------------------------------------------------
-# TAB 1 — Upload
+# TAB 1 — Upload & Workshop Selection
 # ---------------------------------------------------------------------------
 with tab1:
-    card_start("Participant list", "Required fields: Name, Mobile Number, Email ID — headers are matched flexibly.")
-    excel_file = st.file_uploader("Excel file (.xlsx)", type=["xlsx"], label_visibility="collapsed")
+    card_start(
+        "Workshop selection (auto-ready for email)",
+        "Pick your workshop once — email subject, body, and certificate filename tag are pre-filled automatically.",
+    )
+    ws_col1, ws_col2 = st.columns([2, 1])
+    with ws_col1:
+        st.selectbox(
+            "Select Workshop",
+            WORKSHOP_KEYS,
+            index=WORKSHOP_KEYS.index(st.session_state.selected_workshop),
+            key="ui_workshop_tab1",
+            on_change=_sync_workshop_from_tab1,
+            format_func=lambda k: f"{k} — {WORKSHOP_PRESETS[k]['title']}",
+        )
+    with ws_col2:
+        ws_date = st.text_input(
+            "Workshop Date",
+            value=st.session_state.workshop_date,
+            help="Inserted into {{Date}} in email templates (can be overridden by a Date column in Excel).",
+            key="ui_workshop_date",
+        )
+        st.session_state.workshop_date = ws_date
+
+    active_preset = get_workshop_preset(st.session_state.selected_workshop)
+    pills_html = "".join(
+        f'<span class="dv-ws-pill{" active" if k == active_preset["key"] else ""}">{k}</span>'
+        for k in WORKSHOP_KEYS
+    )
+    st.markdown(
+        f"""
+        <div class="dv-preset-banner">
+            <strong>✅ Ready-to-Send Email Loaded:</strong> {active_preset['title']}<br/>
+            <span style="opacity:.85;">Subject:</span> <code>{active_preset['subject']}</code>
+            <div class="dv-pill-row">{pills_html}</div>
+            <div style="font-size:12px; opacity:.8; margin-top:4px;">
+                Tip: If your Excel sheet also has a <code>Workshop</code> (or <code>Course</code>) column, each participant automatically gets their exact matching workshop email!
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    card_end()
+
+    card_start(
+        "Participant list",
+        "Required: Name, Mobile Number, Email ID · Optional: Workshop, Date — headers are matched flexibly.",
+    )
+    up_col, sample_col = st.columns([3, 1])
+    with up_col:
+        excel_file = st.file_uploader("Excel file (.xlsx)", type=["xlsx"], label_visibility="collapsed")
+    with sample_col:
+        st.download_button(
+            "⬇️ Sample Excel",
+            data=_build_sample_excel_bytes(),
+            file_name="DV_Workshop_Sample_List.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            use_container_width=True,
+        )
 
     if excel_file:
         try:
@@ -720,7 +1394,10 @@ with tab1:
                 st.session_state.records = records
                 st.session_state.column_map = column_map
                 mapping_str = " · ".join(f"{k} → `{v}`" for k, v in column_map.items())
-                st.markdown(f'<span class="dv-badge dv-badge-ok">✓ {len(records)} records validated</span>', unsafe_allow_html=True)
+                badges = f'<span class="dv-badge dv-badge-ok">✓ {len(records)} records validated</span>'
+                if "Workshop" in column_map:
+                    badges += f' &nbsp;<span class="dv-badge dv-badge-ok">🤖 Per-row Workshop detected ({column_map["Workshop"]})</span>'
+                st.markdown(badges, unsafe_allow_html=True)
                 st.caption(mapping_str)
                 st.dataframe(pd.DataFrame(records), use_container_width=True, height=220)
         except Exception as e:
@@ -743,9 +1420,6 @@ with tab1:
 
         if is_new_template:
             st.session_state.template_fingerprint = fingerprint
-            # Auto-detect a blank band on the template first (fixes the name
-            # landing on top of printed text like "has successfully
-            # participated in..."), then tune font size/color for that spot.
             suggested_y = suggest_name_position(template_img)
             suggested_size, suggested_color = suggest_text_style(template_img, suggested_y)
             st.session_state.y_pos_pct = int(round(suggested_y * 100))
@@ -806,10 +1480,11 @@ with tab2:
     records = st.session_state.records
     template_path = st.session_state.template_path
 
-    c1, c2, c3 = st.columns(3)
+    c1, c2, c3, c4 = st.columns(4)
     c1.metric("Total records", len(records))
-    c2.metric("Template ready", "Yes" if template_path else "No")
-    c3.metric("Certificates generated", len(st.session_state.cert_paths))
+    c2.metric("Active workshop", st.session_state.selected_workshop)
+    c3.metric("Template ready", "Yes" if template_path else "No")
+    c4.metric("Certificates generated", len(st.session_state.cert_paths))
 
     fingerprint = st.session_state.template_fingerprint
     font_size = st.session_state.font_size
@@ -832,12 +1507,15 @@ with tab2:
         cert_paths = {}
         for i, rec in enumerate(records):
             name = rec["Name"]
+            ws_key = resolve_record_workshop(rec, use_excel_col=st.session_state.auto_match_excel_workshop)
+            file_tag = get_workshop_preset(ws_key)["file_tag"]
             try:
                 path = generate_certificate(
                     template_img, name, CERT_DIR,
                     font_path=None, font_size=font_size,
                     text_color=text_color, y_position_pct=y_pos,
                     used_names=used_names,
+                    filename_tag=file_tag,
                 )
                 cert_paths[i] = path
             except Exception as e:
@@ -852,8 +1530,15 @@ with tab2:
     if st.session_state.cert_paths:
         st.markdown("**Review**")
         review_df = pd.DataFrame(
-            [{"Name": records[i]["Name"] if i < len(records) else f"Record {i+1}", "Certificate Generated": "Yes" if p else "No"}
-             for i, p in st.session_state.cert_paths.items()]
+            [
+                {
+                    "Name": records[i]["Name"] if i < len(records) else f"Record {i+1}",
+                    "Workshop": resolve_record_workshop(records[i]) if i < len(records) else st.session_state.selected_workshop,
+                    "Certificate File": os.path.basename(p) if p else "—",
+                    "Certificate Generated": "Yes" if p else "No",
+                }
+                for i, p in st.session_state.cert_paths.items()
+            ]
         )
         st.dataframe(review_df, use_container_width=True, height=220)
 
@@ -864,30 +1549,120 @@ with tab2:
     card_end()
 
 # ---------------------------------------------------------------------------
-# TAB 3 — Send Certificates
+# TAB 3 — Ready-to-Send Workshop Email
 # ---------------------------------------------------------------------------
 with tab3:
-    card_start("Compose email")
-
-    subject = st.text_input("Subject", "Congratulations! Your Certificate is Ready")
-    body_template = st.text_area(
-        "Body (use {{Name}} to insert the participant's name)",
-        value=(
-            "Dear {{Name}},\n\n"
-            "Thank you for participating in our program.\n"
-            "Please find your certificate attached to this email.\n\n"
-            "We appreciate your participation and wish you all the best for your "
-            "future endeavors.\n\n"
-            "Regards,\nDV Analytics Team"
-        ),
-        height=200,
+    card_start(
+        "Ready-to-send workshop email",
+        "Zero manual typing — choose a workshop preset (or auto-detect from Excel) and send immediately.",
     )
-    card_end()
 
-    card_start("Send")
+    email_mode = st.radio(
+        "Email Mode",
+        ["⚡ Ready-to-Send Workshop Preset (Auto)", "✏️ Custom Email"],
+        index=0 if st.session_state.email_mode == "⚡ Ready-to-Send Workshop Preset (Auto)" else 1,
+        horizontal=True,
+        key="ui_email_mode",
+    )
+    st.session_state.email_mode = email_mode
+
+    if email_mode == "⚡ Ready-to-Send Workshop Preset (Auto)":
+        pcol1, pcol2 = st.columns([2, 1])
+        with pcol1:
+            st.selectbox(
+                "Workshop Email Preset",
+                WORKSHOP_KEYS,
+                index=WORKSHOP_KEYS.index(st.session_state.selected_workshop),
+                key="ui_workshop_tab3",
+                on_change=_sync_workshop_from_tab3,
+                format_func=lambda k: f"{k} — {WORKSHOP_PRESETS[k]['title']}",
+            )
+        with pcol2:
+            active_ws = st.session_state.selected_workshop
+            st.markdown("<div style='height:28px;'></div>", unsafe_allow_html=True)
+            if st.button("↺ Reset Preset to Official Text", key="btn_reset_preset", use_container_width=True):
+                st.session_state[f"preset_subj_{active_ws}"] = WORKSHOP_PRESETS[active_ws]["subject"]
+                st.session_state[f"preset_body_{active_ws}"] = WORKSHOP_PRESETS[active_ws]["body"]
+                st.rerun()
+
+        if "Workshop" in st.session_state.column_map:
+            auto_match = st.checkbox(
+                f"🤖 Auto-match each participant's workshop from Excel column `{st.session_state.column_map['Workshop']}` (fallback: {st.session_state.selected_workshop})",
+                value=st.session_state.auto_match_excel_workshop,
+                key="ui_auto_match_excel",
+            )
+            st.session_state.auto_match_excel_workshop = auto_match
+
+        active_ws = st.session_state.selected_workshop
+        subj_key = f"preset_subj_{active_ws}"
+        body_key = f"preset_body_{active_ws}"
+        if subj_key not in st.session_state:
+            st.session_state[subj_key] = WORKSHOP_PRESETS[active_ws]["subject"]
+        if body_key not in st.session_state:
+            st.session_state[body_key] = WORKSHOP_PRESETS[active_ws]["body"]
+
+        st.text_input(
+            f"Subject ({active_ws} — auto-filled, editable)",
+            key=subj_key,
+        )
+        st.text_area(
+            f"Body ({active_ws} — auto-filled, editable · Tags: {{{{Name}}}}, {{{{Workshop}}}}, {{{{Date}}}})",
+            key=body_key,
+            height=220,
+        )
+
+        with st.expander("📋 Browse all 6 ready-made workshop templates (FDE · SQL · EXCEL AI · PYTHON · SAS · GEN AI AND AGENTICS)", expanded=False):
+            ws_tabs = st.tabs(WORKSHOP_KEYS)
+            for t, k in zip(ws_tabs, WORKSHOP_KEYS):
+                with t:
+                    p = WORKSHOP_PRESETS[k]
+                    st.markdown(f"**Workshop:** {p['title']}")
+                    st.markdown(f"**Subject:** `{p['subject']}`")
+                    st.text_area(
+                        f"{k} Official Body",
+                        value=p["body"],
+                        height=200,
+                        disabled=True,
+                        key=f"browse_body_{k}",
+                    )
+    else:
+        st.caption("Available tags: `{{Name}}` · `{{Workshop}}` · `{{Date}}` · `{{Email}}` · `{{Mobile}}`")
+        st.text_input("Custom Subject", key="custom_email_subject")
+        st.text_area("Custom Body", key="custom_email_body", height=220)
+
+    # Live preview before sending
     records = st.session_state.records
     cert_paths = st.session_state.cert_paths
+    if records:
+        with st.expander("👁️ Live Preview (exact email participant will receive)", expanded=True):
+            preview_idx = 0
+            if len(records) > 1:
+                preview_idx = st.selectbox(
+                    "Preview recipient",
+                    options=list(range(len(records))),
+                    format_func=lambda idx: f"#{idx + 1} — {records[idx]['Name']} ({records[idx].get('Email ID', '')})",
+                    key="ui_preview_idx",
+                )
+            sample_rec = records[preview_idx]
+            prev_ws, prev_subj, prev_body = get_active_email_for_record(sample_rec)
+            sample_cert = cert_paths.get(preview_idx, cert_paths.get(sample_rec["Name"]))
+            att_name = os.path.basename(sample_cert) if sample_cert else "Not generated yet (Step ②)"
+            st.markdown(
+                f"**To:** `{sample_rec.get('Email ID', '')}` &nbsp;·&nbsp; "
+                f"**Workshop:** `{prev_ws}` &nbsp;·&nbsp; "
+                f"**Attachment:** `{att_name}`"
+            )
+            st.markdown(f"**Subject:** {prev_subj}")
+            st.text_area(
+                "Rendered Message Preview",
+                value=prev_body,
+                height=200,
+                disabled=True,
+                key="ui_rendered_preview",
+            )
+    card_end()
 
+    card_start("Test & Bulk Send")
     total = len(records)
     sent_count = sum(1 for r in st.session_state.results if r.get("Email Sent") == "Yes")
     failed_count = sum(1 for r in st.session_state.results if r.get("Email Sent") == "No")
@@ -902,78 +1677,70 @@ with tab3:
     configured = is_email_configured()
     can_send = bool(records) and bool(cert_paths) and configured
     if not records or not cert_paths:
-        st.info("Generate certificates in Step ② before sending.")
+        st.info("Generate certificates in Step ② before bulk sending.")
     elif not configured:
-        st.warning("Email provider is not configured — see the sidebar to enter your credentials.")
+        st.warning("Email provider is not configured — open the sidebar to enter your credentials.")
 
-    if st.button("✉️  Send Certificates", disabled=not can_send, key="btn_send"):
-        progress = st.progress(0, text="Starting...")
-        results = []
-        sender = get_email_sender()
-        try:
-            sender.connect()
-        except Exception as e:
-            st.error(f"Could not connect to email service: {e}")
-            sender = None
+    # Quick Test Send to yourself before blasting the whole list
+    with st.expander("🧪 Send a Test Email to Yourself First (Recommended)", expanded=False):
+        default_test_addr = (
+            st.session_state.ms_sender_email
+            if st.session_state.smtp_provider == "Microsoft Graph API (Office 365 OAuth)"
+            else st.session_state.smtp_email
+        )
+        tcol1, tcol2 = st.columns([2, 1])
+        with tcol1:
+            test_to = st.text_input(
+                "Test Recipient Email",
+                value=default_test_addr,
+                placeholder="your_email@dvdataanalytics.com",
+                key="ui_test_to_email",
+            )
+        with tcol2:
+            st.markdown("<div style='height:28px;'></div>", unsafe_allow_html=True)
+            if st.button("🧪 Send Test Email", disabled=not configured, key="btn_send_test", use_container_width=True):
+                if not is_valid_email(test_to):
+                    st.error("Please enter a valid test email address.")
+                else:
+                    sample_rec = records[0] if records else {
+                        "Name": "Sample Participant",
+                        "Email ID": test_to,
+                        "Mobile Number": "",
+                    }
+                    sample_cert = cert_paths.get(0) if cert_paths else None
+                    _, t_subj, t_body = get_active_email_for_record(sample_rec)
+                    try:
+                        with get_email_sender() as s:
+                            s.send(test_to.strip(), f"[TEST] {t_subj}", t_body, sample_cert)
+                        st.success(f"✅ Test email sent to {test_to.strip()}!")
+                    except Exception as e:
+                        st.error(f"❌ Test send failed: {e}")
 
-        for i, rec in enumerate(records):
-            name = rec["Name"]
-            mobile = rec.get("Mobile Number", "")
-            email = rec.get("Email ID", "")
-            cert_path = cert_paths.get(i, cert_paths.get(name))
-            row = {
-                "Name": name,
-                "Mobile Number": mobile,
-                "Email ID": email,
-                "Certificate Generated": "Yes" if cert_path else "No",
-                "Email Sent": "No",
-                "Sent Date & Time": "",
-                "Error Message": "",
-            }
+    failed_indices = [
+        idx for idx, r in enumerate(st.session_state.results)
+        if r.get("Email Sent") == "No" and idx < len(records)
+    ]
 
-            progress.progress((i + 1) / total, text=f"Sending {i+1} of {total} — {name}")
-
-            if not cert_path:
-                row["Error Message"] = "Certificate not generated"
-                log_event(email, "SKIPPED", "Certificate not generated")
-                results.append(row)
-                continue
-            if not is_valid_email(email):
-                row["Error Message"] = "Invalid email address"
-                log_event(email, "FAILED", "Invalid email address")
-                results.append(row)
-                continue
-            if sender is None:
-                row["Error Message"] = "SMTP connection unavailable"
-                results.append(row)
-                continue
-
-            personalized_body = body_template.replace("{{Name}}", name)
-            try:
-                sender.send(email, subject, personalized_body, cert_path)
-                row["Email Sent"] = "Yes"
-                row["Sent Date & Time"] = now_str()
-                log_event(email, "SENT")
-            except Exception as e:
-                row["Error Message"] = str(e)
-                log_event(email, "FAILED", str(e))
-
-            results.append(row)
-
-        if sender is not None:
-            sender.close()
-
-        st.session_state.results = results
-        progress.empty()
-
-        report_df = build_report_dataframe(results)
-        report_df.to_excel(REPORT_PATH, index=False)
-        errors_df = report_df[report_df["Error Message"] != ""]
-        errors_df.to_excel(ERROR_REPORT_PATH, index=False)
-
-        n_sent = sum(1 for r in results if r["Email Sent"] == "Yes")
-        st.success(f"Done — {n_sent} of {total} emails sent successfully.")
-        st.rerun()
+    act1, act2 = st.columns([2, 1])
+    with act1:
+        if st.button("✉️  Send All Certificates", disabled=not can_send, key="btn_send", use_container_width=True):
+            results = _dispatch_batch(records, cert_paths, list(range(len(records))))
+            n_sent = sum(1 for r in results if r["Email Sent"] == "Yes")
+            st.success(f"Done — {n_sent} of {total} emails sent successfully.")
+            st.rerun()
+    with act2:
+        if st.button(
+            f"🔁  Retry Failed Only ({len(failed_indices)})",
+            disabled=not (can_send and failed_indices),
+            key="btn_retry_failed",
+            use_container_width=True,
+        ):
+            results = _dispatch_batch(
+                records, cert_paths, failed_indices, existing_results=st.session_state.results
+            )
+            n_sent = sum(1 for r in results if r["Email Sent"] == "Yes")
+            st.success(f"Retry complete — {n_sent} of {total} emails now sent.")
+            st.rerun()
     card_end()
 
 # ---------------------------------------------------------------------------

@@ -1,17 +1,21 @@
 """
 email_sender.py
 ----------------
-Handles SMTP email delivery with certificate attachments.
-Credentials are read from environment variables only — never hardcoded.
+Handles SMTP and Microsoft Graph API email delivery with certificate attachments.
+Credentials are read from environment variables, Streamlit secrets, or explicit
+UI parameters — never hardcoded.
 """
 
+import base64
 import os
 import re
 import smtplib
 import ssl
-import base64
-import requests
 from email.message import EmailMessage
+
+import requests
+
+from utils import get_secret
 
 EMAIL_REGEX = re.compile(r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$")
 
@@ -23,7 +27,7 @@ def is_valid_email(email: str) -> bool:
 
 
 class SMTPConfig:
-    """Loads SMTP credentials/settings from environment variables or explicit parameters."""
+    """Loads SMTP credentials/settings from environment variables, Streamlit secrets, or explicit parameters."""
 
     OUTLOOK_DOMAINS = ("outlook.com", "hotmail.com", "live.com", "msn.com", "office365.com")
 
@@ -35,25 +39,34 @@ class SMTPConfig:
         password: str = None,
         sender_name: str = None,
     ):
-        self.username = username if username is not None else os.environ.get("SMTP_EMAIL", "")
-        self.password = password if password is not None else os.environ.get("SMTP_PASSWORD", "")
-        self.sender_name = sender_name if sender_name is not None else os.environ.get("SMTP_SENDER_NAME", "DV Analytics Team")
+        self.username = (
+            username if username is not None else get_secret("SMTP_EMAIL", "")
+        ).strip()
+        self.password = (
+            password if password is not None else get_secret("SMTP_PASSWORD", "")
+        ).strip()
+        self.sender_name = (
+            sender_name if sender_name is not None else get_secret("SMTP_SENDER_NAME", "DV Analytics Team")
+        ).strip() or "DV Analytics Team"
 
-        env_host = os.environ.get("SMTP_HOST")
+        env_host = get_secret("SMTP_HOST", "")
         if host:
-            self.host = host
+            self.host = host.strip()
         elif env_host:
-            self.host = env_host
+            self.host = env_host.strip()
         elif any(self.username.lower().endswith(d) for d in self.OUTLOOK_DOMAINS):
             self.host = "smtp.office365.com"
         else:
             self.host = "smtp.gmail.com"
 
-        env_port = os.environ.get("SMTP_PORT")
+        env_port = get_secret("SMTP_PORT", "")
         if port is not None:
-            self.port = port
+            self.port = int(port)
         elif env_port:
-            self.port = int(env_port)
+            try:
+                self.port = int(env_port)
+            except (ValueError, TypeError):
+                self.port = 587
         else:
             self.port = 587
 
@@ -71,13 +84,28 @@ class EmailSender:
         if not self.config.is_configured():
             raise RuntimeError(
                 "SMTP credentials are not configured. Set SMTP_EMAIL and "
-                "SMTP_PASSWORD as environment variables (see .env.example)."
+                "SMTP_PASSWORD in the sidebar or in .env (see .env.example)."
             )
         context = ssl.create_default_context()
-        self._server = smtplib.SMTP(self.config.host, self.config.port, timeout=30)
-        self._server.starttls(context=context)
-        self._server.login(self.config.username, self.config.password)
+        if self.config.port == 465:
+            self._server = smtplib.SMTP_SSL(
+                self.config.host, self.config.port, context=context, timeout=30
+            )
+        else:
+            self._server = smtplib.SMTP(self.config.host, self.config.port, timeout=30)
+            self._server.ehlo()
+            self._server.starttls(context=context)
+            self._server.ehlo()
+
+        # Strip accidental spaces in App Passwords (e.g. Gmail's 4-char blocks)
+        cleaned_password = self.config.password.replace(" ", "").strip()
+        self._server.login(self.config.username.strip(), cleaned_password)
         return self
+
+    def test_connection(self) -> str:
+        """Verify SMTP login works and close cleanly. Returns a status message."""
+        with self:
+            return f"Connected successfully to {self.config.host}:{self.config.port} as {self.config.username}"
 
     def close(self):
         if self._server is not None:
@@ -100,8 +128,8 @@ class EmailSender:
 
         msg = EmailMessage()
         msg["Subject"] = subject
-        msg["From"] = f"{self.config.sender_name} <{self.config.username}>"
-        msg["To"] = to_email
+        msg["From"] = f"{self.config.sender_name} <{self.config.username.strip()}>"
+        msg["To"] = to_email.strip()
         msg.set_content(body)
 
         if attachment_path and os.path.exists(attachment_path):
@@ -113,16 +141,14 @@ class EmailSender:
             )
 
         if self._server is None:
-            # Fallback: open a fresh connection for a one-off send
-            with self.connect():
+            with self:
                 self._server.send_message(msg)
-                self.close()
         else:
             self._server.send_message(msg)
 
 
 class GraphConfig:
-    """Loads Microsoft Graph OAuth2 credentials from environment variables or parameters."""
+    """Loads Microsoft Graph OAuth2 credentials from environment variables, Streamlit secrets, or parameters."""
 
     def __init__(
         self,
@@ -131,10 +157,20 @@ class GraphConfig:
         client_secret: str = None,
         sender_email: str = None,
     ):
-        self.tenant_id = tenant_id if tenant_id is not None else os.environ.get("MS_TENANT_ID", "")
-        self.client_id = client_id if client_id is not None else os.environ.get("MS_CLIENT_ID", "")
-        self.client_secret = client_secret if client_secret is not None else os.environ.get("MS_CLIENT_SECRET", "")
-        self.sender_email = sender_email if sender_email is not None else os.environ.get("MS_SENDER_EMAIL", os.environ.get("SMTP_EMAIL", ""))
+        self.tenant_id = (
+            tenant_id if tenant_id is not None else get_secret("MS_TENANT_ID", "")
+        ).strip()
+        self.client_id = (
+            client_id if client_id is not None else get_secret("MS_CLIENT_ID", "")
+        ).strip()
+        self.client_secret = (
+            client_secret if client_secret is not None else get_secret("MS_CLIENT_SECRET", "")
+        ).strip()
+        self.sender_email = (
+            sender_email
+            if sender_email is not None
+            else get_secret("MS_SENDER_EMAIL", get_secret("SMTP_EMAIL", ""))
+        ).strip()
 
     def is_configured(self) -> bool:
         return bool(self.tenant_id and self.client_id and self.client_secret and self.sender_email)
@@ -170,6 +206,11 @@ class MSGraphSender:
 
         self._access_token = resp.json().get("access_token")
         return self
+
+    def test_connection(self) -> str:
+        """Verify OAuth token acquisition works and close cleanly."""
+        with self:
+            return f"Authenticated with Microsoft Graph API for {self.config.sender_email}"
 
     def close(self):
         self._access_token = None
@@ -215,7 +256,7 @@ class MSGraphSender:
                 "toRecipients": [
                     {
                         "emailAddress": {
-                            "address": to_email,
+                            "address": to_email.strip(),
                         }
                     }
                 ],
@@ -229,4 +270,3 @@ class MSGraphSender:
         if resp.status_code not in (200, 202):
             err_data = resp.json() if "json" in resp.headers.get("Content-Type", "") else resp.text
             raise RuntimeError(f"Microsoft Graph API sendMail failed ({resp.status_code}): {err_data}")
-

@@ -1,0 +1,8 @@
+.env
+__pycache__/
+*.py[cod]
+.pytest_cache/
+output/
+email_log.txt
+.DS_Store
+Thumbs.db

@@ -5,14 +5,28 @@ DV Analytics — Zero-Friction 1-Click Workshop Automation
 Run with:  streamlit run app.py
 """
 
+import importlib
 import io
 import os
+import sys
 import zipfile
 from datetime import date, datetime
 
 import pandas as pd
 import streamlit as st
 from dotenv import load_dotenv
+
+# Ensure Streamlit Cloud hot-reloads pick up newly added symbols if older
+# versions of local submodules remain cached in sys.modules.
+for _mod_name, _req_attr in (
+    ("workshop_templates", "DEFAULT_EMAIL_BODY"),
+    ("certificate_generator", "render_dv_workshop_certificate"),
+    ("utils", "save_batch_history"),
+    ("email_sender", "MSGraphSender"),
+):
+    _cached_mod = sys.modules.get(_mod_name)
+    if _cached_mod is not None and not hasattr(_cached_mod, _req_attr):
+        importlib.reload(_cached_mod)
 
 from certificate_generator import (
     generate_certificate,

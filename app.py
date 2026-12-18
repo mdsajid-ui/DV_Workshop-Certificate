@@ -23,7 +23,7 @@ for _mod_name, _req_attr in (
     ("workshop_templates", "DEFAULT_EMAIL_BODY"),
     ("certificate_generator", "CERT_PALETTE_V2"),
     ("utils", "save_batch_history"),
-    ("email_sender", "EMAIL_SENDER_AUTO_FALLBACK"),
+    ("email_sender", "EMAIL_SENDER_OUTLOOK_RESTORED"),
 ):
     _cached_mod = sys.modules.get(_mod_name)
     if _cached_mod is not None and not hasattr(_cached_mod, _req_attr):
@@ -694,25 +694,15 @@ def card_end():
 # Session state initialization
 # ---------------------------------------------------------------------------
 env_email = get_secret("SMTP_EMAIL", "md.sajid@dvdataanalytics.com")
-raw_env_host = get_secret("SMTP_HOST", "").strip()
-env_sender_name = get_secret("SMTP_SENDER_NAME", "DV Data & Analytics Team")
+env_sender_name = get_secret("SMTP_SENDER_NAME", "DV Analytics Team")
 env_has_graph = bool(
     get_secret("MS_TENANT_ID") and get_secret("MS_CLIENT_ID") and get_secret("MS_CLIENT_SECRET")
 )
 
 if env_has_graph:
     default_provider = "Microsoft Graph API (Office 365 OAuth)"
-    env_host = raw_env_host or "smtp.office365.com"
-elif raw_env_host:
-    env_host = raw_env_host
-    host_l = raw_env_host.lower()
-    if "gmail" in host_l:
-        default_provider = "Gmail (SMTP)"
-    elif any(k in host_l for k in ("office365", "outlook", "hotmail", "live.com")):
-        default_provider = "Outlook / Office 365 (SMTP)"
-    else:
-        default_provider = "Custom SMTP"
-elif env_email.lower().endswith("@gmail.com"):
+    env_host = get_secret("SMTP_HOST", "smtp.office365.com").strip() or "smtp.office365.com"
+elif env_email.strip().lower().endswith("@gmail.com"):
     default_provider = "Gmail (SMTP)"
     env_host = "smtp.gmail.com"
 else:
@@ -887,22 +877,17 @@ def get_smtp_config() -> SMTPConfig:
     provider = st.session_state.get("smtp_provider", default_provider)
     email = st.session_state.get("smtp_email", "").strip()
     password = st.session_state.get("smtp_password", "")
-    sender_name = st.session_state.get("smtp_sender_name", "DV Data & Analytics Team").strip() or "DV Data & Analytics Team"
-    configured_port = int(st.session_state.get("smtp_port", 587) or 587)
+    sender_name = st.session_state.get("smtp_sender_name", "DV Analytics Team").strip() or "DV Analytics Team"
 
     if "Outlook" in provider:
         host = "smtp.office365.com"
-        port = configured_port if configured_port in (587, 465) else 587
+        port = 587
     elif "Gmail" in provider:
         host = "smtp.gmail.com"
-        raw_env_port = get_secret("SMTP_PORT", "").strip()
-        if raw_env_port in ("465", "587"):
-            port = int(raw_env_port)
-        else:
-            port = 465
+        port = 587
     else:
         host = st.session_state.get("smtp_host", "smtp.office365.com")
-        port = configured_port
+        port = int(st.session_state.get("smtp_port", 587))
 
     return SMTPConfig(host=host, port=port, username=email, password=password, sender_name=sender_name)
 

@@ -247,18 +247,28 @@ def test_email_validation_and_configs():
     assert gcfg.is_configured()
 
 
-def test_email_sender_from_quoting_disconnect_diagnostics_and_reconnect(monkeypatch):
+def test_outlook_default_password_preservation_and_reconnect(monkeypatch):
     import smtplib
-    import pytest
     from email_sender import EmailSender
 
+    # Custom domain defaults to Outlook / Office 365 (smtp.office365.com:587)
+    monkeypatch.delenv("SMTP_HOST", raising=False)
+    monkeypatch.delenv("SMTP_PORT", raising=False)
+    default_cfg = SMTPConfig(username="Hr@dvdataanalytics.com", password="my pass 123")
+    assert default_cfg.host == "smtp.office365.com"
+    assert default_cfg.port == 587
+
+    gmail_default_cfg = SMTPConfig(username="someone@gmail.com", password="abcd efgh ijkl mnop")
+    assert gmail_default_cfg.host == "smtp.gmail.com"
+    assert gmail_default_cfg.port == 587
+
+    login_calls = []
     sent_messages = []
 
     class FakeSMTP:
         def __init__(self, host, port, timeout=30):
             self.host = host
             self.port = port
-            self.calls = 0
 
         def ehlo(self):
             pass
@@ -267,7 +277,7 @@ def test_email_sender_from_quoting_disconnect_diagnostics_and_reconnect(monkeypa
             pass
 
         def login(self, user, pwd):
-            pass
+            login_calls.append((self.host, user, pwd))
 
         def send_message(self, msg):
             sent_messages.append(msg)
@@ -276,65 +286,31 @@ def test_email_sender_from_quoting_disconnect_diagnostics_and_reconnect(monkeypa
             pass
 
     monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
-    cfg = SMTPConfig(
+
+    # Outlook passwords must preserve spaces untouched
+    outlook_cfg = SMTPConfig(
         host="smtp.office365.com",
         port=587,
-        username="md.sajid@dvdataanalytics.com",
-        password="secret",
-        sender_name="DV Data & Analytics Team",
+        username="Hr@dvdataanalytics.com",
+        password="my pass 123",
+        sender_name="DV Analytics Team",
     )
-    sender = EmailSender(cfg)
-    sender.send("student@example.com", "Subject", "Body")
-    assert len(sent_messages) == 1
-    assert sent_messages[0]["From"] == "DV Data & Analytics Team <md.sajid@dvdataanalytics.com>"
+    EmailSender(outlook_cfg).send("student@example.com", "Subject", "Body")
+    assert login_calls[-1] == ("smtp.office365.com", "Hr@dvdataanalytics.com", "my pass 123")
+    assert sent_messages[0]["From"] == "DV Analytics Team <Hr@dvdataanalytics.com>"
 
-    # Names containing RFC-5322 special characters (e.g. comma/period) are quoted cleanly via formataddr
-    quoted_cfg = SMTPConfig(
-        host="smtp.office365.com",
+    # Gmail App Passwords strip spaces
+    gmail_cfg = SMTPConfig(
+        host="smtp.gmail.com",
         port=587,
-        username="md.sajid@dvdataanalytics.com",
-        password="secret",
-        sender_name="DV Data, Analytics Team",
+        username="user@gmail.com",
+        password="abcd efgh ijkl mnop",
+        sender_name="DV Analytics Team",
     )
-    EmailSender(quoted_cfg).send("student@example.com", "Subject", "Body")
-    assert sent_messages[1]["From"] == '"DV Data, Analytics Team" <md.sajid@dvdataanalytics.com>'
+    EmailSender(gmail_cfg).send("student@example.com", "Subject", "Body")
+    assert login_calls[-1] == ("smtp.gmail.com", "user@gmail.com", "abcdefghijklmnop")
 
-    # Test actionable error when Office 365 closes connection on connect()
-    class DisconnectingSMTP(FakeSMTP):
-        def starttls(self, context=None):
-            raise smtplib.SMTPServerDisconnected("Connection unexpectedly closed")
-
-    monkeypatch.setattr(smtplib, "SMTP", DisconnectingSMTP)
-    with pytest.raises(RuntimeError) as exc_info:
-        EmailSender(cfg).connect()
-    err_msg = str(exc_info.value)
-    assert "smtp.office365.com:587" in err_msg
-    assert "Microsoft Graph API" in err_msg
-
-    # Test custom host disconnect hint (tries 587 then 465)
-    custom_cfg = SMTPConfig(
-        host="mail.dvdataanalytics.com",
-        port=587,
-        username="md.sajid@dvdataanalytics.com",
-        password="secret",
-        sender_name="DV Team",
-    )
-
-    class DisconnectingSMTPSSL(FakeSMTP):
-        def __init__(self, host, port, context=None, timeout=30):
-            super().__init__(host, port, timeout=timeout)
-
-        def login(self, user, pwd):
-            raise smtplib.SMTPServerDisconnected("Connection unexpectedly closed")
-
-    monkeypatch.setattr(smtplib, "SMTP_SSL", DisconnectingSMTPSSL)
-    with pytest.raises(RuntimeError) as exc_info2:
-        EmailSender(custom_cfg).connect()
-    err2 = str(exc_info2.value)
-    assert "mail.dvdataanalytics.com:587, 465" in err2
-    assert "[stage: login]" in err2
-
-    # Test automatic 1-time reconnect inside send() when persistent server drops
+    # Persistent connection reconnects once if dropped mid-batch
     attempts = {"count": 0}
 
     class FlakyThenOkSMTP(FakeSMTP):
@@ -345,85 +321,10 @@ def test_email_sender_from_quoting_disconnect_diagnostics_and_reconnect(monkeypa
             sent_messages.append(msg)
 
     monkeypatch.setattr(smtplib, "SMTP", FlakyThenOkSMTP)
-    persistent = EmailSender(cfg)
+    persistent = EmailSender(outlook_cfg)
     persistent.connect()
     persistent.send("student@example.com", "Retry Subj", "Body")
     persistent.close()
     assert attempts["count"] == 2
     assert len(sent_messages) == 3
-
-
-def test_gmail_auto_fallback_587_to_465_and_stage_reporting(monkeypatch):
-    import smtplib
-    import pytest
-    from email_sender import EmailSender
-
-    ssl_calls = []
-
-    class Dropping587:
-        def __init__(self, host, port, timeout=30):
-            pass
-
-        def ehlo(self):
-            pass
-
-        def starttls(self, context=None):
-            raise smtplib.SMTPServerDisconnected("Connection unexpectedly closed")
-
-        def quit(self):
-            pass
-
-    class Working465:
-        def __init__(self, host, port, context=None, timeout=30):
-            ssl_calls.append((host, port))
-
-        def login(self, user, pwd):
-            pass
-
-        def send_message(self, msg):
-            ssl_calls.append(("sent", msg["To"]))
-
-        def quit(self):
-            pass
-
-    monkeypatch.setattr(smtplib, "SMTP", Dropping587)
-    monkeypatch.setattr(smtplib, "SMTP_SSL", Working465)
-
-    gmail_cfg = SMTPConfig(
-        host="smtp.gmail.com",
-        port=587,
-        username="md.sajid@dvdataanalytics.com",
-        password="abcd efgh ijkl mnop",
-        sender_name="DV Analytics Team",
-    )
-    sender = EmailSender(gmail_cfg)
-    sender.send("student@example.com", "Test", "Hello")
-    assert gmail_cfg.port == 465
-    assert ssl_calls == [("smtp.gmail.com", 465), ("sent", "student@example.com")]
-
-    # When both 587 and 465 fail, stage and both attempted ports are reported
-    class Failing465:
-        def __init__(self, host, port, context=None, timeout=30):
-            pass
-
-        def login(self, user, pwd):
-            raise smtplib.SMTPServerDisconnected("Connection unexpectedly closed")
-
-        def quit(self):
-            pass
-
-    monkeypatch.setattr(smtplib, "SMTP_SSL", Failing465)
-    gmail_cfg2 = SMTPConfig(
-        host="smtp.gmail.com",
-        port=587,
-        username="md.sajid@dvdataanalytics.com",
-        password="wrong",
-        sender_name="DV Analytics Team",
-    )
-    with pytest.raises(RuntimeError) as exc_info:
-        EmailSender(gmail_cfg2).connect()
-    msg = str(exc_info.value)
-    assert "smtp.gmail.com:587, 465" in msg
-    assert "[stage: login]" in msg
-    assert "App Password" in msg
 

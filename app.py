@@ -626,12 +626,39 @@ st.markdown(
             background: rgba(255,255,255,.05) !important; border: 1px solid rgba(255,255,255,.16) !important; border-radius: 12px !important;
         }}
         .stTextInput input, .stTextArea textarea {{ color: #ffffff !important; }}
+        [data-testid="stExpander"],
         details[data-testid="stExpander"] {{
-            background: rgba(255,255,255,.04); border: 1px solid {BORDER}; border-radius: 12px;
+            background: rgba(14, 26, 66, 0.78) !important;
+            border: 1px solid {BORDER} !important;
+            border-radius: 12px !important;
+            overflow: hidden;
         }}
-        details[data-testid="stExpander"] summary {{ color: {TEXT} !important; font-weight: 600; }}
-        div[data-testid="stAlert"] {{ background: rgba(255,255,255,.06) !important; border: 1px solid {BORDER} !important; border-radius: 12px !important; }}
-        div[data-testid="stAlert"] p {{ color: {TEXT} !important; }}
+        details[data-testid="stExpander"] summary,
+        details[data-testid="stExpander"] summary:hover,
+        details[data-testid="stExpander"][open] summary {{
+            background: rgba(18, 33, 82, 0.92) !important;
+            color: {TEXT} !important;
+            font-weight: 600 !important;
+        }}
+        details[data-testid="stExpander"] summary * {{
+            color: {TEXT} !important;
+        }}
+        [data-testid="stAlert"],
+        [data-testid="stAlertContainer"],
+        div[data-testid="stAlert"],
+        div[data-testid="stAlert"] > div,
+        [data-baseweb="notification"] {{
+            background: rgba(14, 26, 66, 0.88) !important;
+            background-color: rgba(14, 26, 66, 0.88) !important;
+            border: 1px solid rgba(115, 162, 255, 0.35) !important;
+            border-radius: 12px !important;
+            color: {TEXT} !important;
+        }}
+        [data-testid="stAlert"] *,
+        [data-testid="stAlertContainer"] *,
+        [data-baseweb="notification"] * {{
+            color: {TEXT} !important;
+        }}
         section[data-testid="stSidebar"] {{ background: linear-gradient(180deg, {NAVY_DEEP}, {NAVY}) !important; border-right: 1px solid rgba(255,255,255,.08); }}
         section[data-testid="stSidebar"] * {{ color: #EAF0FF !important; }}
     </style>
@@ -667,7 +694,7 @@ def card_end():
 # Session state initialization
 # ---------------------------------------------------------------------------
 env_email = get_secret("SMTP_EMAIL", "md.sajid@dvdataanalytics.com")
-env_host = get_secret("SMTP_HOST", "smtp.office365.com")
+raw_env_host = get_secret("SMTP_HOST", "").strip()
 env_sender_name = get_secret("SMTP_SENDER_NAME", "DV Data & Analytics Team")
 env_has_graph = bool(
     get_secret("MS_TENANT_ID") and get_secret("MS_CLIENT_ID") and get_secret("MS_CLIENT_SECRET")
@@ -675,10 +702,22 @@ env_has_graph = bool(
 
 if env_has_graph:
     default_provider = "Microsoft Graph API (Office 365 OAuth)"
-elif "gmail" in env_host.lower():
+    env_host = raw_env_host or "smtp.office365.com"
+elif raw_env_host:
+    env_host = raw_env_host
+    host_l = raw_env_host.lower()
+    if "gmail" in host_l:
+        default_provider = "Gmail (SMTP)"
+    elif any(k in host_l for k in ("office365", "outlook", "hotmail", "live.com")):
+        default_provider = "Outlook / Office 365 (SMTP)"
+    else:
+        default_provider = "Custom SMTP"
+elif env_email.lower().endswith("@gmail.com"):
     default_provider = "Gmail (SMTP)"
+    env_host = "smtp.gmail.com"
 else:
     default_provider = "Outlook / Office 365 (SMTP)"
+    env_host = "smtp.office365.com"
 
 defaults = {
     "records": [],
@@ -849,14 +888,17 @@ def get_smtp_config() -> SMTPConfig:
     email = st.session_state.get("smtp_email", "").strip()
     password = st.session_state.get("smtp_password", "")
     sender_name = st.session_state.get("smtp_sender_name", "DV Data & Analytics Team").strip() or "DV Data & Analytics Team"
+    configured_port = int(st.session_state.get("smtp_port", 587) or 587)
 
     if "Outlook" in provider:
-        host, port = "smtp.office365.com", 587
+        host = "smtp.office365.com"
+        port = configured_port if configured_port in (587, 465) else 587
     elif "Gmail" in provider:
-        host, port = "smtp.gmail.com", 587
+        host = "smtp.gmail.com"
+        port = configured_port if configured_port in (587, 465) else 587
     else:
         host = st.session_state.get("smtp_host", "smtp.office365.com")
-        port = int(st.session_state.get("smtp_port", 587))
+        port = configured_port
 
     return SMTPConfig(host=host, port=port, username=email, password=password, sender_name=sender_name)
 

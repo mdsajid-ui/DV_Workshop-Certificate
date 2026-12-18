@@ -245,3 +245,100 @@ def test_email_validation_and_configs():
     assert cfg.port == 465
     gcfg = GraphConfig(tenant_id="t", client_id="c", client_secret="s", sender_email="a@b.com")
     assert gcfg.is_configured()
+
+
+def test_email_sender_from_quoting_disconnect_diagnostics_and_reconnect(monkeypatch):
+    import smtplib
+    import pytest
+    from email_sender import EmailSender
+
+    sent_messages = []
+
+    class FakeSMTP:
+        def __init__(self, host, port, timeout=30):
+            self.host = host
+            self.port = port
+            self.calls = 0
+
+        def ehlo(self):
+            pass
+
+        def starttls(self, context=None):
+            pass
+
+        def login(self, user, pwd):
+            pass
+
+        def send_message(self, msg):
+            sent_messages.append(msg)
+
+        def quit(self):
+            pass
+
+    monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
+    cfg = SMTPConfig(
+        host="smtp.office365.com",
+        port=587,
+        username="md.sajid@dvdataanalytics.com",
+        password="secret",
+        sender_name="DV Data & Analytics Team",
+    )
+    sender = EmailSender(cfg)
+    sender.send("student@example.com", "Subject", "Body")
+    assert len(sent_messages) == 1
+    assert sent_messages[0]["From"] == "DV Data & Analytics Team <md.sajid@dvdataanalytics.com>"
+
+    # Names containing RFC-5322 special characters (e.g. comma/period) are quoted cleanly via formataddr
+    quoted_cfg = SMTPConfig(
+        host="smtp.office365.com",
+        port=587,
+        username="md.sajid@dvdataanalytics.com",
+        password="secret",
+        sender_name="DV Data, Analytics Team",
+    )
+    EmailSender(quoted_cfg).send("student@example.com", "Subject", "Body")
+    assert sent_messages[1]["From"] == '"DV Data, Analytics Team" <md.sajid@dvdataanalytics.com>'
+
+    # Test actionable error when Office 365 closes connection on connect()
+    class DisconnectingSMTP(FakeSMTP):
+        def starttls(self, context=None):
+            raise smtplib.SMTPServerDisconnected("Connection unexpectedly closed")
+
+    monkeypatch.setattr(smtplib, "SMTP", DisconnectingSMTP)
+    with pytest.raises(RuntimeError) as exc_info:
+        EmailSender(cfg).connect()
+    err_msg = str(exc_info.value)
+    assert "smtp.office365.com:587" in err_msg
+    assert "Microsoft Graph API" in err_msg
+
+    # Test custom host disconnect hint
+    custom_cfg = SMTPConfig(
+        host="mail.dvdataanalytics.com",
+        port=587,
+        username="md.sajid@dvdataanalytics.com",
+        password="secret",
+        sender_name="DV Team",
+    )
+    with pytest.raises(RuntimeError) as exc_info2:
+        EmailSender(custom_cfg).connect()
+    assert "mail.dvdataanalytics.com:587" in str(exc_info2.value)
+    assert "465" in str(exc_info2.value)
+
+    # Test automatic 1-time reconnect inside send() when persistent server drops
+    attempts = {"count": 0}
+
+    class FlakyThenOkSMTP(FakeSMTP):
+        def send_message(self, msg):
+            attempts["count"] += 1
+            if attempts["count"] == 1:
+                raise smtplib.SMTPServerDisconnected("Connection unexpectedly closed")
+            sent_messages.append(msg)
+
+    monkeypatch.setattr(smtplib, "SMTP", FlakyThenOkSMTP)
+    persistent = EmailSender(cfg)
+    persistent.connect()
+    persistent.send("student@example.com", "Retry Subj", "Body")
+    persistent.close()
+    assert attempts["count"] == 2
+    assert len(sent_messages) == 3
+

@@ -12,6 +12,7 @@ import re
 import smtplib
 import ssl
 from email.message import EmailMessage
+from email.utils import formataddr
 
 import requests
 
@@ -79,6 +80,22 @@ class EmailSender:
         self.config = config or SMTPConfig()
         self._server = None
 
+    def _format_disconnect_error(self, exc: Exception) -> RuntimeError:
+        host_port = f"{self.config.host}:{self.config.port}"
+        host_l = (self.config.host or "").lower()
+        if any(k in host_l for k in ("office365", "outlook", "hotmail", "live.com")):
+            hint = (
+                "Microsoft 365 / Outlook closed the SMTP connection (this happens when SMTP AUTH is disabled "
+                "for your mailbox or Security Defaults blocks Basic Auth). Switch Email Delivery Method in the "
+                "sidebar to 'Microsoft Graph API (Office 365 OAuth)' or 'Gmail (SMTP)' with an App Password."
+            )
+        else:
+            hint = (
+                "The mail server closed the connection unexpectedly. Verify your SMTP Host in the sidebar "
+                "(Custom SMTP) and try port 465 (SSL) if port 587 (STARTTLS) drops, or port 587 if using 465."
+            )
+        return RuntimeError(f"SMTP server {host_port} closed the connection ({exc}). {hint}")
+
     def connect(self):
         """Open a single SMTP connection to reuse across a batch send."""
         if not self.config.is_configured():
@@ -87,19 +104,26 @@ class EmailSender:
                 "SMTP_PASSWORD in the sidebar or in .env (see .env.example)."
             )
         context = ssl.create_default_context()
-        if self.config.port == 465:
-            self._server = smtplib.SMTP_SSL(
-                self.config.host, self.config.port, context=context, timeout=30
-            )
-        else:
-            self._server = smtplib.SMTP(self.config.host, self.config.port, timeout=30)
-            self._server.ehlo()
-            self._server.starttls(context=context)
-            self._server.ehlo()
+        try:
+            if self.config.port == 465:
+                self._server = smtplib.SMTP_SSL(
+                    self.config.host, self.config.port, context=context, timeout=30
+                )
+            else:
+                self._server = smtplib.SMTP(self.config.host, self.config.port, timeout=30)
+                self._server.ehlo()
+                self._server.starttls(context=context)
+                self._server.ehlo()
 
-        # Strip accidental spaces in App Passwords (e.g. Gmail's 4-char blocks)
-        cleaned_password = self.config.password.replace(" ", "").strip()
-        self._server.login(self.config.username.strip(), cleaned_password)
+            # Strip accidental spaces in App Passwords (e.g. Gmail's 4-char blocks)
+            cleaned_password = self.config.password.replace(" ", "").strip()
+            self._server.login(self.config.username.strip(), cleaned_password)
+        except smtplib.SMTPServerDisconnected as e:
+            self.close()
+            raise self._format_disconnect_error(e) from e
+        except Exception:
+            self.close()
+            raise
         return self
 
     def test_connection(self) -> str:
@@ -128,7 +152,7 @@ class EmailSender:
 
         msg = EmailMessage()
         msg["Subject"] = subject
-        msg["From"] = f"{self.config.sender_name} <{self.config.username.strip()}>"
+        msg["From"] = formataddr((self.config.sender_name, self.config.username.strip()))
         msg["To"] = to_email.strip()
         msg.set_content(body)
 
@@ -142,9 +166,21 @@ class EmailSender:
 
         if self._server is None:
             with self:
-                self._server.send_message(msg)
+                try:
+                    self._server.send_message(msg)
+                except smtplib.SMTPServerDisconnected as e:
+                    raise self._format_disconnect_error(e) from e
         else:
-            self._server.send_message(msg)
+            try:
+                self._server.send_message(msg)
+            except smtplib.SMTPServerDisconnected:
+                # Reconnect once if the idle/persistent connection dropped mid-batch
+                self.close()
+                self.connect()
+                try:
+                    self._server.send_message(msg)
+                except smtplib.SMTPServerDisconnected as e:
+                    raise self._format_disconnect_error(e) from e
 
 
 class GraphConfig:

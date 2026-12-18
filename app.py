@@ -21,7 +21,7 @@ from dotenv import load_dotenv
 # versions of local submodules remain cached in sys.modules.
 for _mod_name, _req_attr in (
     ("workshop_templates", "DEFAULT_EMAIL_BODY"),
-    ("certificate_generator", "render_dv_workshop_certificate"),
+    ("certificate_generator", "CERT_PALETTE_V2"),
     ("utils", "save_batch_history"),
     ("email_sender", "EMAIL_SENDER_AUTO_FALLBACK"),
 ):
@@ -732,7 +732,7 @@ defaults = {
     "use_excel_workshop_col": False,
     "use_excel_date_col": False,
     # Optional advanced overrides (unused in normal 1-click flow)
-    "name_color_hex": "#050374",
+    "name_color_hex": "#1B316E",
     "name_font_scale": 1.0,
     "trainer_name": "",
     "org_head_name": "",
@@ -824,7 +824,7 @@ def render_preview_image_for_record(rec: dict):
     ws_key = resolve_record_workshop(rec)
     date_str = resolve_record_date(rec)
     custom_path = st.session_state.get("custom_template_path")
-    name_color = hex_to_rgb(st.session_state.get("name_color_hex", "#050374"))
+    name_color = hex_to_rgb(st.session_state.get("name_color_hex", "#1B316E"))
 
     if custom_path and os.path.exists(custom_path):
         tpl_img = load_template_as_image(custom_path)
@@ -853,7 +853,7 @@ def generate_one_certificate_for_record(rec: dict, used_names: dict) -> str:
     ws_key = resolve_record_workshop(rec)
     date_str = resolve_record_date(rec)
     custom_path = st.session_state.get("custom_template_path")
-    name_color = hex_to_rgb(st.session_state.get("name_color_hex", "#050374"))
+    name_color = hex_to_rgb(st.session_state.get("name_color_hex", "#1B316E"))
 
     if custom_path and os.path.exists(custom_path):
         tpl_img = load_template_as_image(custom_path)
@@ -1365,7 +1365,7 @@ with tab_upload:
             if st.button("↺ Switch Back to Built-in Official DV Analytics Template"):
                 st.session_state.custom_template_path = None
                 st.session_state.custom_template_fingerprint = None
-                st.session_state.name_color_hex = "#050374"
+                st.session_state.name_color_hex = "#1B316E"
                 st.rerun()
 
     st.info("👉 Next: Click **② Preview** above to inspect your certificate and email before sending.")

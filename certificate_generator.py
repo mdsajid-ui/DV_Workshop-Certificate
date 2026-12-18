@@ -28,6 +28,8 @@ SERIF_BOLD_FONT_PATH = os.path.join(ASSETS_DIR, "DroidSerif-Bold.ttf")
 SANS_BOLD_FONT_PATH = os.path.join(ASSETS_DIR, "Poppins-Bold.ttf")
 SANS_REGULAR_FONT_PATH = os.path.join(ASSETS_DIR, "Sans-Regular.ttf")
 OFFICIAL_BASE_TEMPLATE_PATH = os.path.join(ASSETS_DIR, "dv_certificate_base.jpg")
+DEFAULT_NAME_COLOR = (27, 49, 110)  # #1B316E — Executive DV Analytics Navy
+CERT_PALETTE_V2 = True
 
 
 def sanitize_filename(name: str) -> str:
@@ -125,7 +127,7 @@ def render_dv_workshop_certificate(
     workshop_key: str,
     workshop_date: str,
     *,
-    name_color: Tuple[int, int, int] = (5, 3, 116),
+    name_color: Tuple[int, int, int] = DEFAULT_NAME_COLOR,
     name_font_scale: float = 1.0,
     trainer_name: str = "",
     org_head_name: str = "",
@@ -148,17 +150,23 @@ def render_dv_workshop_certificate(
     clean_name = str(name).strip()
     clean_date = str(workshop_date).strip()
 
-    black = (0, 0, 0)
-    charcoal = (73, 73, 77)
-    bullet_ink = (50, 50, 56)
+    # Executive DV Analytics parchment typography palette
+    deep_navy = (20, 34, 74)          # #14224A — Header & Workshop Title
+    soft_slate = (79, 85, 101)        # #4F5565 — Supporting phrases
+    slate_navy = (47, 61, 94)         # #2F3D5E — Date line
+    lead_charcoal = (34, 41, 58)      # #22293A — Highlights lead-in
+    accent_terracotta = (201, 73, 36) # #C94924 — DV Logo accent bullet dots
+    bullet_ink = (45, 51, 64)         # #2D3340 — Bullet text
+    sig_title_color = (26, 37, 66)    # #1A2542 — Signatory primary labels
+    sig_sub_color = (90, 96, 112)     # #5A6070 — Signatory subtitles
 
     # 1. Header: CERTIFICATE OF PARTICIPATION (matches TextBox 33 @ y=0.290)
     header_font = _get_role_font("serif_bold", max(20, int(round(h * 0.044))))
-    _draw_centered_text(draw, "CERTIFICATE OF PARTICIPATION", w * 0.500, h * 0.289, header_font, black)
+    _draw_centered_text(draw, "CERTIFICATE OF PARTICIPATION", w * 0.500, h * 0.289, header_font, deep_navy)
 
     # 2. Subtitle: This is to certify that (matches TextBox 35 @ y=0.356)
     sub_font = _get_role_font("sans_regular", max(16, int(round(h * 0.0295))))
-    _draw_centered_text(draw, "This is to certify that", w * 0.500, h * 0.356, sub_font, charcoal)
+    _draw_centered_text(draw, "This is to certify that", w * 0.500, h * 0.356, sub_font, soft_slate)
 
     # 3. Participant Name — centered cleanly in the showcase zone (y=0.426)
     max_name_px = int(round(h * 0.056 * max(0.6, min(1.4, name_font_scale))))
@@ -173,19 +181,19 @@ def render_dv_workshop_certificate(
         w * 0.500,
         h * 0.491,
         sub_font,
-        charcoal,
+        soft_slate,
     )
 
     # 5. Workshop Title
     ws_max_px = int(round(h * 0.048))
     ws_min_px = int(round(h * 0.026))
     ws_font = _fit_font_to_width(draw, ws_title, "serif_bold", ws_max_px, ws_min_px, w * 0.72)
-    _draw_centered_text(draw, ws_title, w * 0.500, h * 0.549, ws_font, black)
+    _draw_centered_text(draw, ws_title, w * 0.500, h * 0.549, ws_font, deep_navy)
 
     # 6. Dynamic Date line
     date_line = f"Held on ({clean_date}) at DV Analytics" if clean_date else "Conducted at DV Analytics"
     date_font = _get_role_font("sans_bold", max(16, int(round(h * 0.024))))
-    _draw_centered_text(draw, date_line, w * 0.500, h * 0.603, date_font, charcoal)
+    _draw_centered_text(draw, date_line, w * 0.500, h * 0.603, date_font, slate_navy)
 
     # 7. Workshop highlights lead-in
     if bullets:
@@ -194,7 +202,7 @@ def render_dv_workshop_certificate(
             (w * 0.185, h * 0.638),
             "During this workshop, the participant gained hands-on exposure to:",
             font=lead_font,
-            fill=charcoal,
+            fill=lead_charcoal,
         )
 
         # 8. Workshop bullet points (cleanly spaced well above signature line)
@@ -213,11 +221,11 @@ def render_dv_workshop_certificate(
                 draw, text_line, "sans_regular",
                 int(round(h * 0.0210)), int(round(h * 0.0165)), max_bullet_w
             )
-            dot_r = max(3, int(round(h * 0.0030)))
+            dot_r = max(3, int(round(h * 0.0032)))
             dot_cy = by + h * 0.011
             draw.ellipse(
                 [bullet_x_dot - dot_r, dot_cy - dot_r, bullet_x_dot + dot_r, dot_cy + dot_r],
-                fill=bullet_ink,
+                fill=accent_terracotta,
             )
             draw.text((bullet_x_txt, by), text_line, font=bf, fill=bullet_ink)
 
@@ -228,18 +236,18 @@ def render_dv_workshop_certificate(
     sig_role_font = _get_role_font("sans_regular", max(12, int(round(h * 0.0185))))
 
     if trainer_name.strip():
-        _draw_centered_text(draw, trainer_name.strip(), left_cx, h * 0.868, sig_name_font, charcoal)
-        _draw_centered_text(draw, "Lead Instructor", left_cx, h * 0.892, sig_role_font, charcoal)
+        _draw_centered_text(draw, trainer_name.strip(), left_cx, h * 0.868, sig_name_font, sig_title_color)
+        _draw_centered_text(draw, "Lead Instructor", left_cx, h * 0.892, sig_role_font, sig_sub_color)
     else:
-        _draw_centered_text(draw, "Lead Instructor", left_cx, h * 0.870, sig_name_font, charcoal)
-        _draw_centered_text(draw, "DV Analytics", left_cx, h * 0.893, sig_role_font, charcoal)
+        _draw_centered_text(draw, "Lead Instructor", left_cx, h * 0.870, sig_name_font, sig_title_color)
+        _draw_centered_text(draw, "DV Analytics", left_cx, h * 0.893, sig_role_font, sig_sub_color)
 
     if org_head_name.strip():
-        _draw_centered_text(draw, org_head_name.strip(), right_cx, h * 0.868, sig_name_font, charcoal)
-        _draw_centered_text(draw, "Director, DV Analytics", right_cx, h * 0.892, sig_role_font, charcoal)
+        _draw_centered_text(draw, org_head_name.strip(), right_cx, h * 0.868, sig_name_font, sig_title_color)
+        _draw_centered_text(draw, "Director, DV Analytics", right_cx, h * 0.892, sig_role_font, sig_sub_color)
     else:
-        _draw_centered_text(draw, "Director, DV Analytics", right_cx, h * 0.870, sig_name_font, charcoal)
-        _draw_centered_text(draw, "Authorized Signatory", right_cx, h * 0.893, sig_role_font, charcoal)
+        _draw_centered_text(draw, "Director, DV Analytics", right_cx, h * 0.870, sig_name_font, sig_title_color)
+        _draw_centered_text(draw, "Authorized Signatory", right_cx, h * 0.893, sig_role_font, sig_sub_color)
 
     return img
 
@@ -251,7 +259,7 @@ def generate_dv_workshop_certificate(
     output_dir: str,
     *,
     used_names: Optional[dict] = None,
-    name_color: Tuple[int, int, int] = (5, 3, 116),
+    name_color: Tuple[int, int, int] = DEFAULT_NAME_COLOR,
     name_font_scale: float = 1.0,
     trainer_name: str = "",
     org_head_name: str = "",

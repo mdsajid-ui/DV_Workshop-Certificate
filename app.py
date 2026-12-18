@@ -23,7 +23,7 @@ for _mod_name, _req_attr in (
     ("workshop_templates", "DEFAULT_EMAIL_BODY"),
     ("certificate_generator", "render_dv_workshop_certificate"),
     ("utils", "save_batch_history"),
-    ("email_sender", "MSGraphSender"),
+    ("email_sender", "EMAIL_SENDER_AUTO_FALLBACK"),
 ):
     _cached_mod = sys.modules.get(_mod_name)
     if _cached_mod is not None and not hasattr(_cached_mod, _req_attr):
@@ -895,7 +895,11 @@ def get_smtp_config() -> SMTPConfig:
         port = configured_port if configured_port in (587, 465) else 587
     elif "Gmail" in provider:
         host = "smtp.gmail.com"
-        port = configured_port if configured_port in (587, 465) else 587
+        raw_env_port = get_secret("SMTP_PORT", "").strip()
+        if raw_env_port in ("465", "587"):
+            port = int(raw_env_port)
+        else:
+            port = 465
     else:
         host = st.session_state.get("smtp_host", "smtp.office365.com")
         port = configured_port

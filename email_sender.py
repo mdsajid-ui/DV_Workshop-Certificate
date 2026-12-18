@@ -19,6 +19,7 @@ import requests
 from utils import get_secret
 
 EMAIL_REGEX = re.compile(r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$")
+EMAIL_SENDER_AUTO_FALLBACK = True
 
 
 def is_valid_email(email: str) -> bool:
@@ -80,8 +81,15 @@ class EmailSender:
         self.config = config or SMTPConfig()
         self._server = None
 
-    def _format_disconnect_error(self, exc: Exception) -> RuntimeError:
-        host_port = f"{self.config.host}:{self.config.port}"
+    def _format_disconnect_error(
+        self, exc: Exception, stage: str = "connect", attempted_ports: list = None
+    ) -> RuntimeError:
+        ports_str = (
+            ", ".join(str(p) for p in attempted_ports)
+            if attempted_ports
+            else str(self.config.port)
+        )
+        host_port = f"{self.config.host}:{ports_str}"
         host_l = (self.config.host or "").lower()
         if any(k in host_l for k in ("office365", "outlook", "hotmail", "live.com")):
             hint = (
@@ -89,42 +97,87 @@ class EmailSender:
                 "for your mailbox or Security Defaults blocks Basic Auth). Switch Email Delivery Method in the "
                 "sidebar to 'Microsoft Graph API (Office 365 OAuth)' or 'Gmail (SMTP)' with an App Password."
             )
+        elif "gmail" in host_l:
+            hint = (
+                "Gmail closed the connection. Verify: (1) 2-Step Verification is ON and Password is a "
+                "16-character Google App Password (not your regular password), (2) Sender Email matches "
+                "the exact Google/Workspace account, and (3) your cloud host allows outbound SMTP on port 465 or 587."
+            )
         else:
             hint = (
-                "The mail server closed the connection unexpectedly. Verify your SMTP Host in the sidebar "
-                "(Custom SMTP) and try port 465 (SSL) if port 587 (STARTTLS) drops, or port 587 if using 465."
+                "The mail server closed the connection unexpectedly. Verify your SMTP Host, username, "
+                "and password in the sidebar (Custom SMTP), and check whether your host uses port 465 (SSL) or 587 (STARTTLS)."
             )
-        return RuntimeError(f"SMTP server {host_port} closed the connection ({exc}). {hint}")
+        return RuntimeError(
+            f"SMTP server {host_port} closed the connection [stage: {stage}] ({exc}). {hint}"
+        )
+
+    def _connect_once(self, port: int):
+        """Attempt one full SMTP connect + TLS + login cycle on `port`, tracking exact stage."""
+        context = ssl.create_default_context()
+        stage = "connect"
+        try:
+            if port == 465:
+                self._server = smtplib.SMTP_SSL(
+                    self.config.host, port, context=context, timeout=30
+                )
+            else:
+                self._server = smtplib.SMTP(self.config.host, port, timeout=30)
+                stage = "ehlo"
+                self._server.ehlo()
+                stage = "starttls"
+                self._server.starttls(context=context)
+                stage = "ehlo"
+                self._server.ehlo()
+
+            stage = "login"
+            # Strip accidental spaces in App Passwords (e.g. Gmail's 4-char blocks)
+            cleaned_password = self.config.password.replace(" ", "").strip()
+            self._server.login(self.config.username.strip(), cleaned_password)
+        except Exception as exc:
+            self.close()
+            exc._smtp_stage = stage  # type: ignore[attr-defined]
+            raise
 
     def connect(self):
-        """Open a single SMTP connection to reuse across a batch send."""
+        """Open an SMTP connection, automatically falling back between ports 465 (SSL) and 587 (STARTTLS)."""
         if not self.config.is_configured():
             raise RuntimeError(
                 "SMTP credentials are not configured. Set SMTP_EMAIL and "
                 "SMTP_PASSWORD in the sidebar or in .env (see .env.example)."
             )
-        context = ssl.create_default_context()
-        try:
-            if self.config.port == 465:
-                self._server = smtplib.SMTP_SSL(
-                    self.config.host, self.config.port, context=context, timeout=30
-                )
-            else:
-                self._server = smtplib.SMTP(self.config.host, self.config.port, timeout=30)
-                self._server.ehlo()
-                self._server.starttls(context=context)
-                self._server.ehlo()
 
-            # Strip accidental spaces in App Passwords (e.g. Gmail's 4-char blocks)
-            cleaned_password = self.config.password.replace(" ", "").strip()
-            self._server.login(self.config.username.strip(), cleaned_password)
-        except smtplib.SMTPServerDisconnected as e:
-            self.close()
-            raise self._format_disconnect_error(e) from e
-        except Exception:
-            self.close()
-            raise
-        return self
+        primary_port = int(self.config.port or 587)
+        host_l = (self.config.host or "").lower()
+        is_office365 = any(k in host_l for k in ("office365", "outlook", "hotmail", "live.com"))
+
+        ports_to_try = [primary_port]
+        if not is_office365:
+            alt_port = 465 if primary_port == 587 else (587 if primary_port == 465 else None)
+            if alt_port is not None:
+                ports_to_try.append(alt_port)
+
+        last_exc = None
+        last_stage = "connect"
+        attempted = []
+        recoverable = (smtplib.SMTPServerDisconnected, TimeoutError, ConnectionError, ssl.SSLError, OSError)
+
+        for port in ports_to_try:
+            attempted.append(port)
+            try:
+                self._connect_once(port)
+                self.config.port = port
+                return self
+            except recoverable as exc:
+                last_exc = exc
+                last_stage = getattr(exc, "_smtp_stage", "connect")
+                continue
+            except Exception:
+                raise
+
+        raise self._format_disconnect_error(
+            last_exc, stage=last_stage, attempted_ports=attempted
+        ) from last_exc
 
     def test_connection(self) -> str:
         """Verify SMTP login works and close cleanly. Returns a status message."""
@@ -169,7 +222,7 @@ class EmailSender:
                 try:
                     self._server.send_message(msg)
                 except smtplib.SMTPServerDisconnected as e:
-                    raise self._format_disconnect_error(e) from e
+                    raise self._format_disconnect_error(e, stage="send_message") from e
         else:
             try:
                 self._server.send_message(msg)
@@ -180,7 +233,7 @@ class EmailSender:
                 try:
                     self._server.send_message(msg)
                 except smtplib.SMTPServerDisconnected as e:
-                    raise self._format_disconnect_error(e) from e
+                    raise self._format_disconnect_error(e, stage="send_message") from e
 
 
 class GraphConfig:

@@ -14,6 +14,7 @@ from datetime import date, datetime
 
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 from dotenv import load_dotenv
 
 # Ensure Streamlit Cloud hot-reloads pick up newly added symbols if older
@@ -85,161 +86,78 @@ def login():
     import random
 
     firefly_spans = []
-    for _ in range(20):
-        size = random.randint(3, 7)
-        dur = random.randint(28, 55)
+    for _ in range(18):
+        size = random.randint(3, 6)
+        dur = random.randint(18, 34)
         del_sec = round(random.uniform(0, 4), 1)
-        x1, y1 = random.randint(5, 45), random.randint(15, 80)
-        x2, y2 = random.randint(10, 50), random.randint(10, 85)
-        x3, y3 = random.randint(5, 55), random.randint(20, 75)
+        left_pct = random.randint(10, 88)
+        top_pct = random.randint(12, 85)
+        dx1, dy1 = random.randint(-28, 28), random.randint(-24, 24)
+        dx2, dy2 = random.randint(-34, 34), random.randint(-28, 28)
+        dx3, dy3 = random.randint(-24, 24), random.randint(-22, 22)
         firefly_spans.append(
             f'<span class="lamp-firefly" style="width:{size}px; height:{size}px; '
-            f'--dur:{dur}s; --del:{del_sec}s; --x1:{x1}%; --y1:{y1}%; --x2:{x2}%; --y2:{y2}%; --x3:{x3}%; --y3:{y3}%;"></span>'
+            f'left:{left_pct}%; top:{top_pct}%; --dur:{dur}s; --del:{del_sec}s; '
+            f'--dx1:{dx1}px; --dy1:{dy1}px; --dx2:{dx2}px; --dy2:{dy2}px; '
+            f'--dx3:{dx3}px; --dy3:{dy3}px;"></span>'
         )
     fireflies_html = "\n".join(firefly_spans)
 
     st.markdown(
-        f"""
+        """
         <style>
-        [data-testid="stHeader"] {{ display: none !important; }}
-        [data-testid="stToolbar"] {{ display: none !important; }}
-        #MainMenu {{ visibility: hidden !important; }}
-        footer {{ visibility: hidden !important; }}
+        [data-testid="stHeader"] { display: none !important; }
+        [data-testid="stToolbar"] { display: none !important; }
+        #MainMenu { visibility: hidden !important; }
+        footer { visibility: hidden !important; }
 
-        .stApp {{
+        .stApp {
             background:
-                radial-gradient(circle at 24% 45%, rgba(255, 199, 39, 0.10), transparent 40%),
-                radial-gradient(circle at 80% 50%, rgba(20, 24, 38, 0.5), transparent 50%),
+                radial-gradient(circle at 26% 48%, rgba(255, 199, 39, 0.11), transparent 42%),
+                radial-gradient(circle at 78% 52%, rgba(20, 24, 38, 0.5), transparent 50%),
                 #0c0d12 !important;
             min-height: 100vh;
             color: #ffffff;
             overflow-x: hidden;
-        }}
-        .block-container {{
+        }
+        .block-container {
             max-width: 1040px !important;
             padding-top: 2.5rem !important;
             padding-bottom: 2rem !important;
-        }}
+        }
 
-        .lamp-scene-wrap {{
-            position: relative; width: 100%; height: 530px;
-            display: flex; flex-direction: column; align-items: center;
-            justify-content: flex-end; user-select: none; overflow: visible;
-        }}
-        #lamp-switch {{ display: none; }}
-        .lamp-pull-cord {{
-            position: absolute; top: 136px; left: calc(50% + 55px); z-index: 12;
-            cursor: pointer; display: flex; flex-direction: column; align-items: center;
-            transform-origin: top center; transition: transform 0.15s ease;
-        }}
-        .lamp-pull-cord:hover .cord-bead {{ box-shadow: 0 0 10px #ffc727; transform: scale(1.15); }}
-        .lamp-pull-cord:active {{ transform: translateY(18px); }}
-        .cord-string {{ width: 2px; height: 65px; background: linear-gradient(to bottom, #777c8e, #d1d5db, #656977); box-shadow: 1px 0 2px rgba(0,0,0,0.5); }}
-        .cord-bead {{
-            width: 11px; height: 17px; border-radius: 5px;
-            background: linear-gradient(135deg, #ffe082 0%, #ffb300 50%, #8d5b00 100%);
-            border: 1px solid rgba(255, 255, 255, 0.4); box-shadow: 0 2px 6px rgba(0,0,0,0.6);
-            transition: transform 0.2s ease, box-shadow 0.2s ease;
-        }}
-        .cord-hint {{
-            position: absolute; bottom: -24px; left: 50%; transform: translateX(-50%);
-            font-size: 10px; font-weight: 600; color: #ffcb42; white-space: nowrap;
-            background: rgba(14, 15, 19, 0.9); padding: 2px 7px; border-radius: 4px;
-            border: 1px solid rgba(255, 203, 66, 0.3); pointer-events: none; opacity: 0;
-            transition: opacity 0.2s ease;
-        }}
-        .lamp-pull-cord:hover .cord-hint {{ opacity: 1; }}
-        .cone-beam {{
-            position: absolute; top: 132px; left: 50%; transform: translateX(-50%);
-            width: 410px; height: 360px; clip-path: polygon(42% 0%, 58% 0%, 98% 100%, 2% 100%);
-            background: linear-gradient(to bottom, rgba(255, 222, 115, 0.65) 0%, rgba(255, 199, 45, 0.35) 30%, rgba(255, 185, 30, 0.16) 65%, transparent 100%);
-            filter: blur(12px); pointer-events: none; transition: opacity 0.45s ease; z-index: 2;
-        }}
-        .cone-beam-core {{
-            position: absolute; top: 134px; left: 50%; transform: translateX(-50%);
-            width: 300px; height: 340px; clip-path: polygon(44% 0%, 56% 0%, 88% 100%, 12% 100%);
-            background: linear-gradient(to bottom, rgba(255, 250, 210, 0.75) 0%, rgba(255, 218, 90, 0.35) 40%, transparent 100%);
-            filter: blur(6px); pointer-events: none; transition: opacity 0.45s ease; z-index: 3;
-        }}
-        .floor-light {{
-            position: absolute; bottom: 30px; width: 360px; height: 70px; border-radius: 50%;
-            background: radial-gradient(ellipse at center, rgba(255, 215, 75, 0.5) 0%, rgba(255, 195, 40, 0.18) 50%, transparent 80%);
-            filter: blur(10px); pointer-events: none; transition: opacity 0.45s ease; z-index: 1;
-        }}
-        .head-finial {{ position: absolute; top: 72px; width: 14px; height: 10px; background: linear-gradient(to right, #1b1c20, #3c3e47, #1b1c20); border-radius: 5px 5px 0 0; z-index: 6; }}
-        .head-shade {{
-            position: absolute; top: 80px; width: 165px; height: 54px;
-            background: linear-gradient(175deg, #2b2d35 0%, #15161a 75%, #0e0f13 100%);
-            border-radius: 90px 90px 6px 6px;
-            box-shadow: inset 0 2px 3px rgba(255,255,255,0.22), inset 0 -2px 4px rgba(0,0,0,0.8), 0 8px 24px rgba(0,0,0,0.7);
-            border: 1px solid rgba(255,255,255,0.08); overflow: hidden; z-index: 6;
-        }}
-        .head-rim {{
-            position: absolute; bottom: 0; left: 0; right: 0; height: 8px;
-            background: linear-gradient(to right, #453512 0%, #ffeaa7 50%, #453512 100%);
-            box-shadow: 0 0 15px 4px rgba(255, 210, 60, 0.85); border-radius: 0 0 6px 6px; transition: all 0.4s ease;
-        }}
-        .head-bulb {{
-            position: absolute; top: 124px; width: 44px; height: 20px; border-radius: 50%;
-            background: #ffffff; box-shadow: 0 0 20px 8px #ffea79, 0 0 45px 18px rgba(255, 195, 30, 0.75);
-            transition: all 0.4s ease; z-index: 5;
-        }}
-        .lamp-stem {{
-            position: absolute; top: 132px; width: 7px; height: 350px;
-            background: linear-gradient(to right, #111215, #3a3c46, #16171c);
-            box-shadow: inset 1px 0 0 rgba(255,255,255,0.12), 2px 0 8px rgba(0,0,0,0.6);
-            border-radius: 3px; z-index: 4;
-        }}
-        .lamp-foot {{
-            position: absolute; bottom: 42px; width: 135px; height: 15px;
-            background: linear-gradient(180deg, #373943 0%, #15161a 60%, #0d0e12 100%);
-            border-radius: 70px / 12px; border: 1px solid rgba(255,255,255,0.14);
-            box-shadow: 0 10px 25px rgba(0,0,0,0.8), inset 0 2px 3px rgba(255,255,255,0.25); z-index: 4;
-        }}
-        #lamp-switch:not(:checked) ~ .cone-beam,
-        #lamp-switch:not(:checked) ~ .cone-beam-core,
-        #lamp-switch:not(:checked) ~ .floor-light {{ opacity: 0 !important; }}
-        #lamp-switch:not(:checked) ~ .head-bulb {{ background: #25272e !important; box-shadow: none !important; }}
-        #lamp-switch:not(:checked) ~ .head-shade .head-rim {{ background: #1c1d22 !important; box-shadow: none !important; }}
-        #lamp-switch:not(:checked) ~ .fireflies-layer .lamp-firefly {{ opacity: 0.12 !important; }}
-        .fireflies-layer {{ position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 3; }}
-        .lamp-firefly {{
-            position: absolute; border-radius: 50%; background: #ffe57f;
-            box-shadow: 0 0 6px 2px rgba(255, 215, 64, 0.9), 0 0 14px 4px rgba(255, 180, 0, 0.4);
-            animation: fireflyFloat var(--dur, 35s) ease-in-out infinite var(--del, 0s);
-        }}
-        @keyframes fireflyFloat {{
-            0% {{ transform: translate(var(--x1), var(--y1)) scale(0.6); opacity: 0.2; }}
-            33% {{ transform: translate(var(--x2), var(--y2)) scale(1.1); opacity: 0.9; }}
-            66% {{ transform: translate(var(--x3), var(--y3)) scale(0.8); opacity: 0.95; }}
-            100% {{ transform: translate(var(--x1), var(--y1)) scale(0.6); opacity: 0.2; }}
-        }}
-
-        .login-card-container {{
-            background: rgba(24, 25, 30, 0.92); border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 28px; padding: 38px 34px 28px;
+        /* Unified glass login card wrapping the right column widgets */
+        div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-of-type(2) > div,
+        div[data-testid="stHorizontalBlock"] > div[data-testid="column"]:nth-of-type(2) > div {
+            background: rgba(24, 25, 30, 0.92);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            border-radius: 26px;
+            padding: 36px 32px 26px;
             box-shadow: 0 30px 80px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-            backdrop-filter: blur(24px); margin-top: 10px;
-        }}
-        .login-card-header {{ text-align: center; margin-bottom: 24px; }}
-        .login-card-header h2 {{ font-size: 29px; font-weight: 800; letter-spacing: -0.6px; color: #ffffff; margin: 0 0 6px; }}
-        .login-card-header p {{ color: #848794; font-size: 13.5px; font-weight: 500; margin: 0; }}
-        .stTextInput {{ margin-bottom: 12px !important; }}
-        .stTextInput > label {{ color: #ffcb42 !important; font-weight: 600 !important; font-size: 13px !important; margin-bottom: 5px !important; }}
-        .stTextInput > div > div {{ background: #14151a !important; border: 1px solid rgba(255, 255, 255, 0.1) !important; border-radius: 14px !important; min-height: 52px !important; }}
-        .stTextInput > div > div:focus-within {{ border-color: rgba(255, 199, 39, 0.7) !important; background: #171920 !important; box-shadow: 0 0 0 3.5px rgba(255, 199, 39, 0.14) !important; }}
-        .stTextInput input {{ color: #ffffff !important; font-size: 14.5px !important; padding: 0 16px !important; }}
-        .login-actions {{ display: flex; justify-content: space-between; align-items: center; color: rgba(238, 243, 255, 0.70); font-size: 12.5px; margin: 6px 2px 18px; }}
-        .login-actions .remember .tick {{ color: #ffc727; font-weight: 800; }}
-        .login-actions .secure-access {{ color: #ffcb42; font-weight: 600; }}
-        .stButton > button {{
-            width: 100% !important; min-height: 52px !important; border: 0 !important; border-radius: 14px !important;
+            backdrop-filter: blur(24px);
+            margin-top: 12px;
+        }
+
+        .login-card-header { text-align: center; margin-bottom: 22px; }
+        .login-card-header h2 { font-size: 28px; font-weight: 800; letter-spacing: -0.6px; color: #ffffff; margin: 0 0 6px; }
+        .login-card-header p { color: #8b8f9e; font-size: 13.5px; font-weight: 500; margin: 0; }
+        .stTextInput { margin-bottom: 12px !important; }
+        .stTextInput > label { color: #ffcb42 !important; font-weight: 600 !important; font-size: 13px !important; margin-bottom: 5px !important; }
+        .stTextInput > div > div { background: #14151a !important; border: 1px solid rgba(255, 255, 255, 0.12) !important; border-radius: 14px !important; min-height: 50px !important; }
+        .stTextInput > div > div:focus-within { border-color: rgba(255, 199, 39, 0.75) !important; background: #171920 !important; box-shadow: 0 0 0 3.5px rgba(255, 199, 39, 0.14) !important; }
+        .stTextInput input { color: #ffffff !important; font-size: 14.5px !important; padding: 0 16px !important; }
+        .stTextInput input::placeholder { color: #676b7a !important; }
+        .login-actions { display: flex; justify-content: space-between; align-items: center; color: rgba(238, 243, 255, 0.72); font-size: 12.5px; margin: 6px 2px 16px; }
+        .login-actions .remember .tick { color: #ffc727; font-weight: 800; }
+        .login-actions .secure-access { color: #ffcb42; font-weight: 600; }
+        .stButton > button {
+            width: 100% !important; min-height: 50px !important; border: 0 !important; border-radius: 14px !important;
             color: #121316 !important; font-size: 15.5px !important; font-weight: 750 !important;
             background: #ffc727 !important; box-shadow: 0 8px 24px rgba(255, 199, 39, 0.32) !important; margin-top: 6px !important;
-        }}
-        .stButton > button:hover {{ background: #ffcf43 !important; transform: translateY(-2px) !important; }}
-        .lamp-card-footer {{ text-align: center; font-size: 11.5px; color: #555866; margin-top: 18px; }}
-        .lamp-card-footer span.author {{ color: #ffc727; font-weight: 600; }}
+        }
+        .stButton > button:hover { background: #ffcf43 !important; transform: translateY(-2px) !important; }
+        .lamp-card-footer { text-align: center; font-size: 11.5px; color: #676b7a; margin-top: 18px; }
+        .lamp-card-footer span.author { color: #ffc727; font-weight: 600; }
         </style>
         """,
         unsafe_allow_html=True,
@@ -248,37 +166,270 @@ def login():
     col_lamp, col_login = st.columns([1.1, 1], gap="large")
 
     with col_lamp:
-        st.markdown(
-            f"""
-            <div class="lamp-scene-wrap">
-                <input type="checkbox" id="lamp-switch" checked />
-                <label for="lamp-switch" class="lamp-pull-cord" title="Click to toggle light">
+        lamp_component_html = f"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+        <meta charset="utf-8" />
+        <style>
+        * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+        html, body {{
+            width: 100%;
+            height: 100%;
+            background: transparent;
+            overflow: hidden;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            user-select: none;
+        }}
+        .lamp-scene-wrap {{
+            position: relative;
+            width: 100%;
+            height: 530px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-end;
+        }}
+
+        /* Interactive Pull-Cord Switch */
+        .lamp-pull-cord {{
+            position: absolute;
+            top: 134px;
+            left: calc(50% + 54px);
+            z-index: 20;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 0 10px 10px;
+            transform-origin: top center;
+            transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+            background: transparent;
+            border: none;
+            outline: none;
+        }}
+        .lamp-pull-cord:hover .cord-bead {{
+            box-shadow: 0 0 12px #ffc727;
+            transform: scale(1.18);
+        }}
+        .lamp-pull-cord.pulling {{
+            transform: translateY(18px);
+        }}
+        .cord-string {{
+            width: 2px;
+            height: 68px;
+            background: linear-gradient(to bottom, #777c8e, #d1d5db, #656977);
+            box-shadow: 1px 0 2px rgba(0,0,0,0.5);
+        }}
+        .cord-bead {{
+            width: 12px;
+            height: 18px;
+            border-radius: 6px;
+            background: linear-gradient(135deg, #ffe082 0%, #ffb300 50%, #8d5b00 100%);
+            border: 1px solid rgba(255, 255, 255, 0.45);
+            box-shadow: 0 2px 6px rgba(0,0,0,0.6);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }}
+        .cord-hint {{
+            margin-top: 6px;
+            font-size: 10.5px;
+            font-weight: 600;
+            color: #ffcb42;
+            white-space: nowrap;
+            background: rgba(14, 15, 19, 0.92);
+            padding: 3px 8px;
+            border-radius: 5px;
+            border: 1px solid rgba(255, 203, 66, 0.35);
+            opacity: 0;
+            transition: opacity 0.2s ease;
+            pointer-events: none;
+        }}
+        .lamp-pull-cord:hover .cord-hint,
+        .lamp-scene-wrap.lamp-off .cord-hint {{
+            opacity: 1;
+        }}
+
+        /* Status Pill */
+        .lamp-status-pill {{
+            position: absolute;
+            bottom: 8px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 11.5px;
+            font-weight: 600;
+            color: rgba(255, 232, 163, 0.9);
+            background: rgba(20, 22, 28, 0.85);
+            border: 1px solid rgba(255, 203, 66, 0.28);
+            padding: 4px 12px;
+            border-radius: 999px;
+            cursor: pointer;
+            z-index: 15;
+            transition: all 0.25s ease;
+        }}
+        .lamp-status-pill .dot {{
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #ffcb42;
+            box-shadow: 0 0 8px #ffcb42;
+            transition: all 0.25s ease;
+        }}
+        .lamp-scene-wrap.lamp-off .lamp-status-pill {{
+            color: #848794;
+            border-color: rgba(255, 255, 255, 0.12);
+        }}
+        .lamp-scene-wrap.lamp-off .lamp-status-pill .dot {{
+            background: #4b4f5e;
+            box-shadow: none;
+        }}
+
+        /* Conical Light Beams & Floor Pool */
+        .cone-beam {{
+            position: absolute; top: 132px; left: 50%; transform: translateX(-50%);
+            width: 410px; height: 356px; clip-path: polygon(42% 0%, 58% 0%, 98% 100%, 2% 100%);
+            background: linear-gradient(to bottom, rgba(255, 222, 115, 0.65) 0%, rgba(255, 199, 45, 0.35) 30%, rgba(255, 185, 30, 0.16) 65%, transparent 100%);
+            filter: blur(12px); pointer-events: none; transition: opacity 0.4s ease; z-index: 2;
+        }}
+        .cone-beam-core {{
+            position: absolute; top: 134px; left: 50%; transform: translateX(-50%);
+            width: 300px; height: 336px; clip-path: polygon(44% 0%, 56% 0%, 88% 100%, 12% 100%);
+            background: linear-gradient(to bottom, rgba(255, 250, 210, 0.75) 0%, rgba(255, 218, 90, 0.35) 40%, transparent 100%);
+            filter: blur(6px); pointer-events: none; transition: opacity 0.4s ease; z-index: 3;
+        }}
+        .floor-light {{
+            position: absolute; bottom: 32px; width: 360px; height: 70px; border-radius: 50%;
+            background: radial-gradient(ellipse at center, rgba(255, 215, 75, 0.5) 0%, rgba(255, 195, 40, 0.18) 50%, transparent 80%);
+            filter: blur(10px); pointer-events: none; transition: opacity 0.4s ease; z-index: 1;
+        }}
+
+        /* Lamp Head, Bulb, Stem, Base */
+        .head-finial {{
+            position: absolute; top: 72px; width: 14px; height: 10px;
+            background: linear-gradient(to right, #1b1c20, #3c3e47, #1b1c20);
+            border-radius: 5px 5px 0 0; z-index: 6;
+        }}
+        .head-shade {{
+            position: absolute; top: 80px; width: 165px; height: 54px;
+            background: linear-gradient(175deg, #2b2d35 0%, #15161a 75%, #0e0f13 100%);
+            border-radius: 90px 90px 6px 6px;
+            box-shadow: inset 0 2px 3px rgba(255,255,255,0.22), inset 0 -2px 4px rgba(0,0,0,0.8), 0 8px 24px rgba(0,0,0,0.7);
+            border: 1px solid rgba(255,255,255,0.08); overflow: hidden; z-index: 6;
+            cursor: pointer;
+        }}
+        .head-rim {{
+            position: absolute; bottom: 0; left: 0; right: 0; height: 8px;
+            background: linear-gradient(to right, #453512 0%, #ffeaa7 50%, #453512 100%);
+            box-shadow: 0 0 15px 4px rgba(255, 210, 60, 0.85);
+            border-radius: 0 0 6px 6px; transition: all 0.35s ease;
+        }}
+        .head-bulb {{
+            position: absolute; top: 124px; width: 44px; height: 20px; border-radius: 50%;
+            background: #ffffff; box-shadow: 0 0 20px 8px #ffea79, 0 0 45px 18px rgba(255, 195, 30, 0.75);
+            transition: all 0.35s ease; z-index: 5;
+        }}
+        .lamp-stem {{
+            position: absolute; top: 132px; width: 7px; height: 344px;
+            background: linear-gradient(to right, #111215, #3a3c46, #16171c);
+            box-shadow: inset 1px 0 0 rgba(255,255,255,0.12), 2px 0 8px rgba(0,0,0,0.6);
+            border-radius: 3px; z-index: 4;
+        }}
+        .lamp-foot {{
+            position: absolute; bottom: 44px; width: 135px; height: 15px;
+            background: linear-gradient(180deg, #373943 0%, #15161a 60%, #0d0e12 100%);
+            border-radius: 70px / 12px; border: 1px solid rgba(255,255,255,0.14);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.8), inset 0 2px 3px rgba(255,255,255,0.25); z-index: 4;
+        }}
+
+        /* Lamp OFF State */
+        .lamp-scene-wrap.lamp-off .cone-beam,
+        .lamp-scene-wrap.lamp-off .cone-beam-core,
+        .lamp-scene-wrap.lamp-off .floor-light {{
+            opacity: 0;
+        }}
+        .lamp-scene-wrap.lamp-off .head-bulb {{
+            background: #25272e;
+            box-shadow: none;
+        }}
+        .lamp-scene-wrap.lamp-off .head-rim {{
+            background: #1c1d22;
+            box-shadow: none;
+        }}
+        .lamp-scene-wrap.lamp-off .fireflies-layer .lamp-firefly {{
+            opacity: 0.12 !important;
+            box-shadow: 0 0 3px 1px rgba(255, 215, 64, 0.25);
+        }}
+
+        /* Organic Fireflies */
+        .fireflies-layer {{ position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 3; }}
+        .lamp-firefly {{
+            position: absolute; border-radius: 50%; background: #ffe57f;
+            box-shadow: 0 0 6px 2px rgba(255, 215, 64, 0.85), 0 0 12px 3px rgba(255, 180, 0, 0.35);
+            animation: fireflyFloat var(--dur, 24s) ease-in-out infinite var(--del, 0s);
+            transition: opacity 0.4s ease;
+        }}
+        @keyframes fireflyFloat {{
+            0%   {{ transform: translate(0px, 0px) scale(0.75); opacity: 0.25; }}
+            33%  {{ transform: translate(var(--dx1), var(--dy1)) scale(1.1); opacity: 0.85; }}
+            66%  {{ transform: translate(var(--dx2), var(--dy2)) scale(0.85); opacity: 0.95; }}
+            100% {{ transform: translate(0px, 0px) scale(0.75); opacity: 0.25; }}
+        }}
+        </style>
+        </head>
+        <body>
+            <div class="lamp-scene-wrap" id="lampScene">
+                <button type="button" class="lamp-pull-cord" id="pullCord" title="Click to toggle light">
                     <div class="cord-string"></div>
                     <div class="cord-bead"></div>
-                    <div class="cord-hint">Pull switch</div>
-                </label>
+                    <div class="cord-hint" id="cordHint">Turn Light Off</div>
+                </button>
                 <div class="cone-beam"></div>
                 <div class="cone-beam-core"></div>
                 <div class="floor-light"></div>
                 <div class="head-finial"></div>
-                <div class="head-shade"><div class="head-rim"></div></div>
+                <div class="head-shade" id="lampShade" title="Click to toggle light"><div class="head-rim"></div></div>
                 <div class="head-bulb"></div>
                 <div class="lamp-stem"></div>
                 <div class="lamp-foot"></div>
                 <div class="fireflies-layer">{fireflies_html}</div>
+                <div class="lamp-status-pill" id="statusPill"><span class="dot"></span><span id="statusText">Light: ON</span></div>
             </div>
-            """,
-            unsafe_allow_html=True,
-        )
+            <script>
+                (function() {{
+                    const scene = document.getElementById("lampScene");
+                    const cord = document.getElementById("pullCord");
+                    const shade = document.getElementById("lampShade");
+                    const pill = document.getElementById("statusPill");
+                    const hint = document.getElementById("cordHint");
+                    const statusText = document.getElementById("statusText");
+
+                    function toggleLamp() {{
+                        cord.classList.add("pulling");
+                        setTimeout(() => cord.classList.remove("pulling"), 190);
+                        const isOff = scene.classList.toggle("lamp-off");
+                        hint.textContent = isOff ? "Turn Light On" : "Turn Light Off";
+                        statusText.textContent = isOff ? "Light: OFF" : "Light: ON";
+                    }}
+
+                    cord.addEventListener("click", toggleLamp);
+                    shade.addEventListener("click", toggleLamp);
+                    pill.addEventListener("click", toggleLamp);
+                }})();
+            </script>
+        </body>
+        </html>
+        """
+        components.html(lamp_component_html, height=540, scrolling=False)
 
     with col_login:
         st.markdown(
             """
-            <div class="login-card-container">
-                <div class="login-card-header">
-                    <h2>DV Analytics Portal</h2>
-                    <p>Sign in to send workshop certificates automatically</p>
-                </div>
+            <div class="login-card-header">
+                <h2>DV Analytics Portal</h2>
+                <p>Sign in to send workshop certificates automatically</p>
+            </div>
             """,
             unsafe_allow_html=True,
         )
@@ -310,9 +461,8 @@ def login():
 
         st.markdown(
             """
-                <div class="lamp-card-footer">
-                    <span>DV Analytics · <span class="author">Automated Certificate Suite</span></span>
-                </div>
+            <div class="lamp-card-footer">
+                <span>DV Analytics · <span class="author">Automated Certificate Suite</span></span>
             </div>
             """,
             unsafe_allow_html=True,

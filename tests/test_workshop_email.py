@@ -15,143 +15,212 @@ from utils import (
     normalize_records,
     build_report_dataframe,
     save_env_settings,
+    save_batch_history,
+    load_batch_history,
 )
 from email_sender import is_valid_email, SMTPConfig, GraphConfig
-from certificate_generator import generate_certificate
+from certificate_generator import (
+    generate_certificate,
+    generate_dv_workshop_certificate,
+    render_dv_workshop_certificate,
+)
 
 
-def test_all_six_workshops_defined_and_complete():
-    expected = ["FDE", "SQL", "EXCEL AI", "PYTHON", "SAS", "GEN AI AND AGENTICS"]
+def test_all_seven_workshops_defined_and_complete():
+    expected = [
+        "POWER BI",
+        "EXCEL BASIC & ADVANCED",
+        "SQL",
+        "PYTHON",
+        "SAS",
+        "FDE",
+        "GEN AI AND AGENTICS",
+    ]
     assert WORKSHOP_KEYS == expected
     for key in expected:
         preset = WORKSHOP_PRESETS[key]
         assert preset["key"] == key
         assert preset["title"]
+        assert preset["certificate_title"]
+        assert len(preset["certificate_bullets"]) == 4
         assert preset["file_tag"]
-        assert "{{Name}}" in preset["subject"]
+        assert "{{Workshop}}" in preset["subject"]
         assert "{{Name}}" in preset["body"]
         assert "{{Workshop}}" in preset["body"]
-        assert "{{Date}}" in preset["body"]
+        assert "DV Data & Analytics Team" in preset["body"]
+        assert "support@dvdataanalytics.com" in preset["body"]
+        assert "md.sajid@dvdataanalytics.com" in preset["body"]
+        assert "www.dvanalyticsmds.com" in preset["body"]
 
 
-def test_render_workshop_email_replaces_all_placeholders():
+def test_render_workshop_email_matches_official_dv_template():
     for key in WORKSHOP_KEYS:
         subj, body = render_workshop_email(
             key,
             name="Aarav Sharma",
             email="aarav@example.com",
             mobile="9876543210",
-            date_str="05-Dec-2026",
+            date_str="18-12-2026",
         )
-        assert "Aarav Sharma" in subj
-        assert "Aarav Sharma" in body
-        assert WORKSHOP_PRESETS[key]["title"] in body
-        assert "05-Dec-2026" in body
+        assert WORKSHOP_PRESETS[key]["title"] in subj
+        assert "Dear Aarav Sharma," in body
+        assert f"Congratulations on successfully completing the {WORKSHOP_PRESETS[key]['title']} conducted by DV Analytics!" in body
+        assert "We are delighted to share your Certificate of Completion, attached to this email" in body
+        assert "DV Data & Analytics Team" in body
+        assert "+91 8431424165 | 9611276828" in body
         assert "{{" not in subj
         assert "{{" not in body
 
 
 def test_detect_workshop_key_fuzzy_matching():
     cases = {
+        "Power BI": "POWER BI",
+        "PowerBI Workshop": "POWER BI",
+        "PBI": "POWER BI",
         "FDE": "FDE",
         "fde workshop": "FDE",
-        "AI Forward Deployment Engineer": "FDE",
+        "Forward Deployment Engineering": "FDE",
         "SQL": "SQL",
+        "Structured Query Language": "SQL",
         "MySQL & Database": "SQL",
-        "EXCEL AI": "EXCEL AI",
-        "Excel with AI Workshop": "EXCEL AI",
-        "Excel": "EXCEL AI",
+        "EXCEL BASIC & ADVANCED": "EXCEL BASIC & ADVANCED",
+        "Basic and Advanced Excel": "EXCEL BASIC & ADVANCED",
+        "EXCEL AI": "EXCEL BASIC & ADVANCED",
+        "Excel": "EXCEL BASIC & ADVANCED",
         "PYTHON": "PYTHON",
-        "Python for Data Science": "PYTHON",
+        "Python Programming & AI": "PYTHON",
         "SAS": "SAS",
-        "Base SAS Programming": "SAS",
+        "SAS Base And Advance": "SAS",
         "GEN AI AND AGENTICS": "GEN AI AND AGENTICS",
         "Gen AI & Agentic AI": "GEN AI AND AGENTICS",
         "Generative AI Workshop": "GEN AI AND AGENTICS",
-        "Agentics": "GEN AI AND AGENTICS",
     }
     for raw, expected in cases.items():
         assert detect_workshop_key(raw) == expected, f"Failed for input: {raw}"
 
     assert detect_workshop_key("", fallback="SQL") == "SQL"
-    assert detect_workshop_key("Unknown Topic", fallback="PYTHON") == "PYTHON"
+    assert detect_workshop_key("Unknown Topic", fallback="POWER BI") == "POWER BI"
     assert detect_workshop_key("Unknown Topic") is None
 
 
-def test_excel_validation_and_normalization_with_and_without_workshop():
-    # Without optional Workshop column (backward compatible)
-    df_basic = pd.DataFrame([
-        {"STU_NAME": "Riya Sen", "MOBILE-1": 9876543210, "EMAIL ID": "riya@example.com"}
+def test_excel_validation_allows_optional_mobile_and_workshop():
+    # Minimal Excel with ONLY Name and Email (no Mobile column)
+    df_minimal = pd.DataFrame([
+        {"Student Name": "Riya Sen", "Email": "riya@example.com"}
     ])
-    ok, col_map, missing = validate_excel_columns(df_basic)
+    ok, col_map, missing = validate_excel_columns(df_minimal)
     assert ok and not missing
-    assert set(col_map.keys()) == {"Name", "Mobile Number", "Email ID"}
-    recs = normalize_records(df_basic, col_map)
+    assert col_map["Name"] == "Student Name"
+    assert col_map["Email ID"] == "Email"
+    recs = normalize_records(df_minimal, col_map)
     assert len(recs) == 1
     assert recs[0]["Name"] == "Riya Sen"
-    assert recs[0]["Mobile Number"] == "9876543210"
+    assert recs[0]["Mobile Number"] == ""
 
-    # With optional Workshop & Date columns
+    # Full Excel with Mobile, Workshop, and Date
     df_ws = pd.DataFrame([
         {
             "Participant Name": "Kabir Roy",
-            "Phone": "9811112222",
-            "Email": "kabir@example.com",
-            "Course": "Gen AI & Agentic AI",
-            "Workshop Date": "05-Dec-2026",
+            "Phone": 9811112222.0,
+            "Email ID": "kabir@example.com",
+            "Course": "Power BI",
+            "Workshop Date": "18-12-2026",
         },
         {
             "Participant Name": "Meera Das",
             "Phone": "9822223333",
-            "Email": "meera@example.com",
-            "Course": "Excel with AI",
-            "Workshop Date": "05-Dec-2026",
+            "Email ID": "meera@example.com",
+            "Course": "Basic and Advanced Excel",
+            "Workshop Date": "18-12-2026",
         },
     ])
     ok, col_map, missing = validate_excel_columns(df_ws)
     assert ok and not missing
-    assert col_map["Workshop"] == "Course"
-    assert col_map["Date"] == "Workshop Date"
     recs = normalize_records(df_ws, col_map)
-    assert recs[0]["Workshop"] == "GEN AI AND AGENTICS"
-    assert recs[1]["Workshop"] == "EXCEL AI"
-    assert recs[0]["Date"] == "05-Dec-2026"
+    assert recs[0]["Mobile Number"] == "9811112222"
+    assert recs[0]["Workshop"] == "POWER BI"
+    assert recs[1]["Workshop"] == "EXCEL BASIC & ADVANCED"
+    assert recs[0]["Date"] == "18-12-2026"
 
 
-def test_report_dataframe_includes_workshop_column():
-    df = build_report_dataframe([
+def test_official_dv_certificate_rendering_and_pdf_generation_all_workshops():
+    with tempfile.TemporaryDirectory() as tmp:
+        used = {}
+        for key in WORKSHOP_KEYS:
+            img = render_dv_workshop_certificate("Aarav Sharma", key, "18-12-2026")
+            assert img.size == (2000, 1413)
+
+            pdf_path = generate_dv_workshop_certificate(
+                "Aarav Sharma", key, "18-12-2026", tmp, used_names=used
+            )
+            assert os.path.exists(pdf_path)
+            assert os.path.getsize(pdf_path) > 20_000
+            assert pdf_path.endswith("_Certificate.pdf")
+
+
+def test_certificate_filename_deduplication():
+    img = Image.new("RGB", (800, 600), color=(255, 255, 255))
+    with tempfile.TemporaryDirectory() as tmp:
+        used = {}
+        p1 = generate_certificate(img, "Aarav Sharma", tmp, used_names=used, filename_tag="Power_BI")
+        p2 = generate_certificate(img, "Aarav Sharma", tmp, used_names=used, filename_tag="Power_BI")
+        assert os.path.basename(p1) == "Aarav_Sharma_Power_BI_Certificate.pdf"
+        assert os.path.basename(p2) == "Aarav_Sharma_Power_BI_2_Certificate.pdf"
+        assert os.path.exists(p1) and os.path.exists(p2)
+
+
+def test_report_dataframe_and_batch_history_persistence():
+    rows = [
         {
             "Name": "Aarav",
             "Mobile Number": "9999999999",
             "Email ID": "aarav@example.com",
-            "Workshop": "FDE",
+            "Workshop": "Power BI",
+            "Workshop Date": "18-12-2026",
             "Certificate Generated": "Yes",
             "Email Sent": "Yes",
-            "Sent Date & Time": "2026-12-05 12:00:00",
+            "Sent Date & Time": "2026-12-18 12:00:00",
             "Error Message": "",
         }
-    ])
+    ]
+    df = build_report_dataframe(rows)
     assert list(df.columns) == [
         "Name",
         "Mobile Number",
         "Email ID",
         "Workshop",
+        "Workshop Date",
         "Certificate Generated",
         "Email Sent",
         "Sent Date & Time",
         "Error Message",
     ]
 
-
-def test_certificate_filename_tag():
-    img = Image.new("RGB", (800, 600), color=(255, 255, 255))
     with tempfile.TemporaryDirectory() as tmp:
-        used = {}
-        p1 = generate_certificate(img, "Aarav Sharma", tmp, used_names=used, filename_tag="SQL")
-        p2 = generate_certificate(img, "Aarav Sharma", tmp, used_names=used, filename_tag="SQL")
-        assert os.path.basename(p1) == "Aarav_Sharma_SQL_Certificate.pdf"
-        assert os.path.basename(p2) == "Aarav_Sharma_SQL_2_Certificate.pdf"
-        assert os.path.exists(p1) and os.path.exists(p2)
+        hist_file = os.path.join(tmp, "send_history.json")
+        entry = save_batch_history(
+            workshop="Power BI",
+            workshop_date="18-12-2026",
+            results=rows,
+            source_file="students.xlsx",
+            history_path=hist_file,
+        )
+        loaded = load_batch_history(hist_file)
+        assert len(loaded) == 1
+        assert loaded[0]["batch_id"] == entry["batch_id"]
+        assert loaded[0]["sent"] == 1
+        assert loaded[0]["workshop"] == "Power BI"
+
+        # Updating same batch_id replaces in-place (for Retry Failed)
+        save_batch_history(
+            workshop="Power BI",
+            workshop_date="18-12-2026",
+            results=rows,
+            source_file="students.xlsx",
+            history_path=hist_file,
+            batch_id=entry["batch_id"],
+        )
+        assert len(load_batch_history(hist_file)) == 1
 
 
 def test_save_env_settings_preserves_existing():

@@ -1,69 +1,132 @@
 """
 workshop_templates.py
 ---------------------
-Pre-configured, ready-to-send DV Analytics workshop email templates for:
-  - FDE
+Pre-configured, 100% automated DV Analytics workshop presets covering:
+  - POWER BI
+  - EXCEL BASIC & ADVANCED
   - SQL
-  - EXCEL AI
   - PYTHON
   - SAS
+  - FDE
   - GEN AI AND AGENTICS
 
-Supports one-click workshop selection as well as automatic per-row detection
-from an optional Workshop / Course / Topic column in the uploaded Excel file.
+Each preset defines:
+  - Official DV Analytics email subject & body (zero copy-paste required)
+  - Built-in certificate title & 4 workshop highlights matching the official
+    DV Analytics certificate templates
+  - Filename tag and fuzzy matching aliases for automatic Excel detection
 """
 
 import re
 from datetime import datetime
 from typing import Dict, Optional, Tuple
 
+DEFAULT_EMAIL_SUBJECT = "Certificate of Completion — {{Workshop}} | DV Analytics"
+
+DEFAULT_EMAIL_BODY = (
+    "Dear {{Name}},\n\n"
+    "Congratulations on successfully completing the {{Workshop}} conducted by DV Analytics!\n\n"
+    "We sincerely appreciate your dedication, active participation, and commitment to enhancing "
+    "your professional skills throughout the workshop.\n\n"
+    "We are delighted to share your Certificate of Completion, attached to this email, in "
+    "recognition of your achievement.\n\n"
+    "We hope the knowledge and practical skills acquired during the workshop will empower you to "
+    "excel in your professional journey and unlock new career opportunities.\n\n"
+    "Thank you for choosing DV Analytics as your learning partner. We wish you continued success "
+    "and excellence in your future endeavours.\n\n"
+    "Best Regards,\n"
+    "DV Data & Analytics Team\n"
+    "Email: support@dvdataanalytics.com | md.sajid@dvdataanalytics.com\n"
+    "Contact: +91 8431424165 | 9611276828\n"
+    "Website: www.dvanalyticsmds.com"
+)
+
 WORKSHOP_KEYS = [
-    "FDE",
+    "POWER BI",
+    "EXCEL BASIC & ADVANCED",
     "SQL",
-    "EXCEL AI",
     "PYTHON",
     "SAS",
+    "FDE",
     "GEN AI AND AGENTICS",
 ]
 
 WORKSHOP_PRESETS: Dict[str, dict] = {
-    "FDE": {
-        "key": "FDE",
-        "short_label": "FDE",
-        "title": "AI Forward Deployment Engineer (FDE) Workshop",
-        "file_tag": "FDE",
-        "aliases": [
-            "fde",
-            "forward deployment",
-            "forward deployed",
-            "ai forward deployment",
-            "forward deployment engineer",
-            "forward deployed engineer",
+    "POWER BI": {
+        "key": "POWER BI",
+        "short_label": "Power BI",
+        "title": "Power BI Workshop",
+        "certificate_title": "POWER BI",
+        "certificate_bullets": [
+            "Power BI Fundamentals: Data Connectivity, Power Query, and ETL Transformations.",
+            "Data Modeling, Relationships, and Star Schema Architecture.",
+            "DAX Formulas, Calculated Columns, Measures, and Time Intelligence.",
+            "Interactive Dashboard Creation and Data Visualization Techniques.",
         ],
-        "subject": "Congratulations {{Name}}! Your FDE Workshop Certificate from DV Analytics 🎓",
-        "body": (
-            "Dear {{Name}},\n\n"
-            "Congratulations on successfully completing the {{Workshop}} conducted by DV Analytics!\n\n"
-            "Throughout this hands-on workshop, you explored how AI Forward Deployment Engineers bridge "
-            "software engineering, applied AI, and real-world client delivery — covering LLM integration, "
-            "RAG pipelines, agentic workflows, and production deployment best practices.\n\n"
-            "Please find your Certificate of Participation attached to this email.\n"
-            "Workshop: {{Workshop}}\n"
-            "Date: {{Date}}\n\n"
-            "We appreciate your active participation and enthusiasm. Feel free to showcase this certificate "
-            "on your LinkedIn profile and resume — tag DV Analytics so we can celebrate your milestone with you!\n\n"
-            "Wishing you continued growth and success in your AI & Engineering journey.\n\n"
-            "Warm regards,\n"
-            "DV Analytics Team"
-        ),
+        "file_tag": "Power_BI",
+        "aliases": [
+            "power bi",
+            "powerbi",
+            "pbi",
+            "ms power bi",
+            "microsoft power bi",
+            "power bi workshop",
+            "power bi analytics",
+            "power bi desktop",
+            "business intelligence",
+        ],
+        "subject": DEFAULT_EMAIL_SUBJECT,
+        "body": DEFAULT_EMAIL_BODY,
+    },
+    "EXCEL BASIC & ADVANCED": {
+        "key": "EXCEL BASIC & ADVANCED",
+        "short_label": "Excel Basic & Advanced",
+        "title": "Basic and Advanced Excel Workshop",
+        "certificate_title": "EXCEL BASIC & ADVANCED",
+        "certificate_bullets": [
+            "Excel Fundamentals: Formulas, Functions, and Data Formatting.",
+            "Data Analysis using PivotTables, PivotCharts, and What-If Analysis.",
+            "Advanced Lookup Functions: VLOOKUP, INDEX-MATCH, and XLOOKUP.",
+            "Dashboard Creation and Data Visualization Techniques.",
+        ],
+        "file_tag": "Excel_Basic_Advanced",
+        "aliases": [
+            "excel basic & advanced",
+            "excel basic and advanced",
+            "basic and advanced excel",
+            "basic & advanced excel",
+            "excel base and advance",
+            "excel base & advance",
+            "excel ai",
+            "excel with ai",
+            "ai excel",
+            "excel & ai",
+            "excel and ai",
+            "ms excel ai",
+            "ms excel",
+            "excel",
+            "advanced excel",
+            "excel analytics",
+            "excel workshop",
+        ],
+        "subject": DEFAULT_EMAIL_SUBJECT,
+        "body": DEFAULT_EMAIL_BODY,
     },
     "SQL": {
         "key": "SQL",
         "short_label": "SQL",
-        "title": "SQL & Database Programming Workshop",
+        "title": "Structured Query Language (SQL) Workshop",
+        "certificate_title": "STRUCTURED QUERY LANGUAGE",
+        "certificate_bullets": [
+            "SQL Fundamentals: SELECT, WHERE, GROUP BY, and ORDER BY Clauses.",
+            "Joins, Subqueries, and Set Operations for Multi-Table Analysis.",
+            "Window Functions, CTEs, and Advanced Query Optimization.",
+            "Real-World Database Design and Query Performance Tuning.",
+        ],
         "file_tag": "SQL",
         "aliases": [
             "sql",
+            "structured query language",
             "mysql",
             "postgresql",
             "postgres",
@@ -74,120 +137,95 @@ WORKSHOP_PRESETS: Dict[str, dict] = {
             "dbms",
             "sql workshop",
         ],
-        "subject": "Congratulations {{Name}}! Your SQL Workshop Certificate from DV Analytics 🎓",
-        "body": (
-            "Dear {{Name}},\n\n"
-            "Congratulations on successfully completing the {{Workshop}} conducted by DV Analytics!\n\n"
-            "During this practical session, you built strong hands-on skills in relational databases, "
-            "writing structured queries, joins, aggregations, subqueries, and extracting actionable "
-            "business insights directly from real-world datasets using SQL.\n\n"
-            "Please find your Certificate of Participation attached to this email.\n"
-            "Workshop: {{Workshop}}\n"
-            "Date: {{Date}}\n\n"
-            "We appreciate your dedication and engagement throughout the session. We encourage you to share "
-            "your achievement on LinkedIn and keep practicing your querying skills on real analytics problems!\n\n"
-            "Wishing you all the best in your data career.\n\n"
-            "Warm regards,\n"
-            "DV Analytics Team"
-        ),
-    },
-    "EXCEL AI": {
-        "key": "EXCEL AI",
-        "short_label": "EXCEL AI",
-        "title": "Excel with AI & Analytics Workshop",
-        "file_tag": "Excel_AI",
-        "aliases": [
-            "excel ai",
-            "excel with ai",
-            "ai excel",
-            "excel & ai",
-            "excel and ai",
-            "ms excel ai",
-            "excel",
-            "advanced excel",
-            "excel analytics",
-        ],
-        "subject": "Congratulations {{Name}}! Your Excel AI Workshop Certificate from DV Analytics 🎓",
-        "body": (
-            "Dear {{Name}},\n\n"
-            "Congratulations on successfully completing the {{Workshop}} conducted by DV Analytics!\n\n"
-            "In this hands-on workshop, you learned how to supercharge Microsoft Excel with AI — automating "
-            "complex formulas, cleaning and transforming datasets faster, building dynamic dashboards, "
-            "and generating intelligent business insights with AI-assisted workflows.\n\n"
-            "Please find your Certificate of Participation attached to this email.\n"
-            "Workshop: {{Workshop}}\n"
-            "Date: {{Date}}\n\n"
-            "Thank you for your enthusiastic participation! Don't forget to showcase your certificate on "
-            "LinkedIn and apply these AI-powered Excel techniques to boost your daily productivity.\n\n"
-            "Wishing you continued success!\n\n"
-            "Warm regards,\n"
-            "DV Analytics Team"
-        ),
+        "subject": DEFAULT_EMAIL_SUBJECT,
+        "body": DEFAULT_EMAIL_BODY,
     },
     "PYTHON": {
         "key": "PYTHON",
-        "short_label": "PYTHON",
-        "title": "Python Programming & Data Analytics Workshop",
+        "short_label": "Python Programming & AI",
+        "title": "Python Programming & AI Workshop",
+        "certificate_title": "Python Programming & AI",
+        "certificate_bullets": [
+            "Python Fundamentals: Data Types, Loops, Functions, and OOP Concepts.",
+            "Data Manipulation and Analysis using Pandas and NumPy.",
+            "Data Visualization with Matplotlib and Seaborn.",
+            "Automation Scripts and Real-World Data Analytics Projects.",
+        ],
         "file_tag": "Python",
         "aliases": [
             "python",
             "py",
             "python programming",
+            "python programming & ai",
+            "python programming and ai",
             "python for data science",
             "python analytics",
             "python workshop",
         ],
-        "subject": "Congratulations {{Name}}! Your Python Workshop Certificate from DV Analytics 🎓",
-        "body": (
-            "Dear {{Name}},\n\n"
-            "Congratulations on successfully completing the {{Workshop}} conducted by DV Analytics!\n\n"
-            "Throughout this interactive workshop, you gained hands-on experience with Python programming "
-            "fundamentals, data manipulation and analysis using core libraries, automation techniques, "
-            "and practical problem-solving for real-world analytics and data science use cases.\n\n"
-            "Please find your Certificate of Participation attached to this email.\n"
-            "Workshop: {{Workshop}}\n"
-            "Date: {{Date}}\n\n"
-            "We appreciate your focus and participation during the session. Feel free to add this certificate "
-            "to your LinkedIn profile and portfolio to highlight your Python skills!\n\n"
-            "Wishing you every success in your coding and analytics journey.\n\n"
-            "Warm regards,\n"
-            "DV Analytics Team"
-        ),
+        "subject": DEFAULT_EMAIL_SUBJECT,
+        "body": DEFAULT_EMAIL_BODY,
     },
     "SAS": {
         "key": "SAS",
-        "short_label": "SAS",
-        "title": "SAS Programming & Enterprise Analytics Workshop",
+        "short_label": "SAS Base & Advance",
+        "title": "Base and Advanced SAS Workshop",
+        "certificate_title": "SAS Base And Advance",
+        "certificate_bullets": [
+            "SAS Fundamentals: DATA Step Programming and PROC Procedures.",
+            "Data Manipulation, Merging, and Transformation Techniques.",
+            "Advanced SAS Macros and SQL Procedures within SAS.",
+            "Statistical Reporting and Real-Time Business Analysis using SAS.",
+        ],
         "file_tag": "SAS",
         "aliases": [
             "sas",
             "base sas",
             "advanced sas",
+            "sas base and advance",
+            "sas base & advance",
+            "base and advanced sas",
             "sas programming",
             "sas analytics",
             "sas workshop",
         ],
-        "subject": "Congratulations {{Name}}! Your SAS Workshop Certificate from DV Analytics 🎓",
-        "body": (
-            "Dear {{Name}},\n\n"
-            "Congratulations on successfully completing the {{Workshop}} conducted by DV Analytics!\n\n"
-            "During this focused workshop, you developed practical exposure to SAS programming, data step "
-            "processing, PROC procedures, statistical reporting, and enterprise-grade analytics workflows "
-            "widely used across banking, healthcare, and corporate analytics domains.\n\n"
-            "Please find your Certificate of Participation attached to this email.\n"
-            "Workshop: {{Workshop}}\n"
-            "Date: {{Date}}\n\n"
-            "Thank you for your commitment and active participation. We encourage you to showcase this "
-            "certificate on LinkedIn and continue strengthening your enterprise analytics expertise!\n\n"
-            "Wishing you great success ahead.\n\n"
-            "Warm regards,\n"
-            "DV Analytics Team"
-        ),
+        "subject": DEFAULT_EMAIL_SUBJECT,
+        "body": DEFAULT_EMAIL_BODY,
+    },
+    "FDE": {
+        "key": "FDE",
+        "short_label": "Forward Deployment Engineering",
+        "title": "Forward Deployment Engineering (FDE) Workshop",
+        "certificate_title": "Forward Deployment Engineering",
+        "certificate_bullets": [
+            "Client-Facing Solution Architecture and Requirement Gathering.",
+            "Rapid Prototyping and Deployment of AI-Driven Tools.",
+            "Cross-Functional Integration of Data, Automation, and Analytics Systems.",
+            "End-to-End Project Ownership from Design to Production Deployment.",
+        ],
+        "file_tag": "FDE",
+        "aliases": [
+            "fde",
+            "forward deployment",
+            "forward deployed",
+            "forward deployment engineering",
+            "ai forward deployment",
+            "forward deployment engineer",
+            "forward deployed engineer",
+        ],
+        "subject": DEFAULT_EMAIL_SUBJECT,
+        "body": DEFAULT_EMAIL_BODY,
     },
     "GEN AI AND AGENTICS": {
         "key": "GEN AI AND AGENTICS",
-        "short_label": "GEN AI AND AGENTICS",
-        "title": "Generative AI & Agentic AI Workshop",
+        "short_label": "Gen AI & Agentic AI",
+        "title": "Generative AI and Agentic AI Workshop",
+        "certificate_title": "Gen AI And Agentic AI",
+        "certificate_bullets": [
+            "Foundations of Generative AI and Large Language Models (LLMs).",
+            "Prompt Engineering and Retrieval-Augmented Generation (RAG).",
+            "Building Agentic AI Workflows and Autonomous Task Automation.",
+            "Real-World AI Application Development and Deployment.",
+        ],
         "file_tag": "GenAI_Agentics",
         "aliases": [
             "gen ai and agentics",
@@ -204,22 +242,8 @@ WORKSHOP_PRESETS: Dict[str, dict] = {
             "gen ai",
             "genai",
         ],
-        "subject": "Congratulations {{Name}}! Your Gen AI & Agentic AI Workshop Certificate from DV Analytics 🎓",
-        "body": (
-            "Dear {{Name}},\n\n"
-            "Congratulations on successfully completing the {{Workshop}} conducted by DV Analytics!\n\n"
-            "In this cutting-edge workshop, you explored the foundations and real-world applications of "
-            "Generative AI and Agentic AI — including Large Language Models (LLMs), prompt engineering, "
-            "tool-using autonomous AI agents, RAG architectures, and end-to-end agentic workflow automation.\n\n"
-            "Please find your Certificate of Participation attached to this email.\n"
-            "Workshop: {{Workshop}}\n"
-            "Date: {{Date}}\n\n"
-            "We truly appreciate your curiosity and energy throughout the session. Showcase this certificate "
-            "on LinkedIn and tag DV Analytics to share your achievement with your network!\n\n"
-            "Wishing you tremendous success as you build the future with AI.\n\n"
-            "Warm regards,\n"
-            "DV Analytics Team"
-        ),
+        "subject": DEFAULT_EMAIL_SUBJECT,
+        "body": DEFAULT_EMAIL_BODY,
     },
 }
 
@@ -233,23 +257,26 @@ def _norm_text(text: str) -> str:
 def detect_workshop_key(raw_value: str, fallback: Optional[str] = None) -> Optional[str]:
     """
     Resolve a free-form workshop/course name from an Excel cell or UI input
-    to one of the 6 canonical WORKSHOP_KEYS.
+    to one of the canonical WORKSHOP_KEYS.
 
     Matching order:
-      1. Exact match against canonical key or alias (normalized)
-      2. Word-boundary / phrase match against longer aliases first (prevents
-         'excel ai' from colliding with generic substrings, and handles strings
-         like 'Gen AI & Agentic AI Workshop' or 'SQL Bootcamp')
+      1. Exact match against canonical key, title, certificate_title, or alias
+      2. Longest-alias-first word-boundary match
       3. Fallback value if provided
     """
     norm = _norm_text(raw_value)
     if not norm or norm == "nan":
         return fallback
 
-    # 1. Exact match on key or alias
+    # 1. Exact match on key, title, certificate_title, or alias
     for key in WORKSHOP_KEYS:
         preset = WORKSHOP_PRESETS[key]
-        if norm == _norm_text(key) or norm == _norm_text(preset["title"]):
+        if norm in (
+            _norm_text(key),
+            _norm_text(preset["title"]),
+            _norm_text(preset.get("certificate_title", "")),
+            _norm_text(preset.get("short_label", "")),
+        ):
             return key
         for alias in preset["aliases"]:
             if norm == _norm_text(alias):
@@ -273,8 +300,8 @@ def detect_workshop_key(raw_value: str, fallback: Optional[str] = None) -> Optio
 
 
 def get_workshop_preset(workshop_key: str) -> dict:
-    """Return the preset dict for a workshop key (falls back to FDE if unknown)."""
-    resolved = detect_workshop_key(workshop_key, fallback="FDE")
+    """Return the preset dict for a workshop key (falls back to POWER BI if unknown)."""
+    resolved = detect_workshop_key(workshop_key, fallback=WORKSHOP_KEYS[0])
     return WORKSHOP_PRESETS[resolved]
 
 
@@ -287,14 +314,29 @@ def apply_placeholders(
     email: str = "",
     mobile: str = "",
 ) -> str:
-    """Case-insensitively substitute supported {{Placeholder}} tags."""
+    """Case-insensitively substitute supported {{Placeholder}} and [Student Name] tags."""
     if not template:
         return ""
-    resolved_date = date_str.strip() if date_str else datetime.now().strftime("%d-%b-%Y")
+    resolved_date = date_str.strip() if date_str else datetime.now().strftime("%d-%m-%Y")
     res = str(template)
-    res = re.sub(r"\{\{\s*(?:student_|participant_)?name\s*\}\}", str(name).strip(), res, flags=re.IGNORECASE)
-    res = re.sub(r"\{\{\s*(?:workshop|workshop_name|course|course_name|topic|program)\s*\}\}", str(workshop).strip(), res, flags=re.IGNORECASE)
-    res = re.sub(r"\{\{\s*(?:date|workshop_date|issue_date|completion_date)\s*\}\}", resolved_date, res, flags=re.IGNORECASE)
+    res = re.sub(
+        r"\{\{\s*(?:student_|participant_)?name\s*\}\}|\[Student Name\]",
+        str(name).strip(),
+        res,
+        flags=re.IGNORECASE,
+    )
+    res = re.sub(
+        r"\{\{\s*(?:workshop|workshop_name|course|course_name|topic|program)\s*\}\}",
+        str(workshop).strip(),
+        res,
+        flags=re.IGNORECASE,
+    )
+    res = re.sub(
+        r"\{\{\s*(?:date|workshop_date|issue_date|completion_date)\s*\}\}",
+        resolved_date,
+        res,
+        flags=re.IGNORECASE,
+    )
     res = re.sub(r"\{\{\s*(?:email|email_id)\s*\}\}", str(email).strip(), res, flags=re.IGNORECASE)
     res = re.sub(r"\{\{\s*(?:mobile|phone|mobile_number)\s*\}\}", str(mobile).strip(), res, flags=re.IGNORECASE)
     return res
@@ -313,7 +355,7 @@ def render_workshop_email(
     """
     Render the personalized (subject, body) tuple for a participant.
     Uses `custom_subject` / `custom_body` if explicitly passed, otherwise
-    uses the built-in official preset for `workshop_key`.
+    uses the built-in official DV Analytics email preset for `workshop_key`.
     """
     preset = get_workshop_preset(workshop_key)
     subj_tpl = custom_subject if custom_subject is not None else preset["subject"]

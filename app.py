@@ -668,7 +668,7 @@ st.markdown(
             <div class="mark">DV</div>
             <div>
                 <h1>Workshop Certificate Automation</h1>
-                <p>Select Workshop &amp; Date → Upload Excel → Preview → 1-Click Send &amp; Report</p>
+                <p>① Upload → ② Preview → ③ Send → ④ Dashboard</p>
             </div>
         </div>
         <div class="dv-hero-pill"><span class="dot"></span> Full Auto Mode</div>
@@ -1158,16 +1158,43 @@ with st.sidebar:
 
 
 # ---------------------------------------------------------------------------
-# Main 2-Tab Automated Workspace
+# Main 4-Tab Automated Workspace (Separate Upload, Preview, Send & Dashboard)
 # ---------------------------------------------------------------------------
-tab_send, tab_dash = st.tabs(["⚡  Send Certificates", "📊  Dashboard & Reports"])
+tab_upload, tab_preview, tab_send, tab_dash = st.tabs(
+    ["①  Upload", "②  Preview", "③  Send", "④  Dashboard"]
+)
+
+
+def _get_preview_context():
+    """Return (records, sample_rec, prev_ws, prev_date, prev_subj, prev_body, expected_pdf_name)."""
+    records = st.session_state.records
+    if records:
+        if len(records) > 1:
+            preview_idx = st.selectbox(
+                "Preview participant",
+                options=list(range(len(records))),
+                format_func=lambda idx: f"#{idx + 1} — {records[idx]['Name']} ({records[idx].get('Email ID', 'no email')})",
+                key="ui_preview_participant_idx",
+            )
+        else:
+            preview_idx = 0
+        sample_rec = records[preview_idx]
+    else:
+        sample_rec = {
+            "Name": "Aarav Sharma",
+            "Email ID": "aarav.sharma@example.com",
+            "Mobile Number": "9876543210",
+        }
+    prev_ws, prev_date, prev_subj, prev_body = get_email_for_record(sample_rec)
+    prev_preset = get_workshop_preset(prev_ws)
+    expected_pdf_name = f"{sanitize_filename(sample_rec['Name'])}_{sanitize_filename(prev_preset['file_tag'])}_Certificate.pdf"
+    return records, sample_rec, prev_ws, prev_date, prev_subj, prev_body, expected_pdf_name
 
 
 # ===========================================================================
-# TAB 1 — Fully Automated Single-Screen Flow
+# TAB 1 — Upload (Select Workshop, Date & Excel Sheet)
 # ===========================================================================
-with tab_send:
-    # --- STEP 1: Select Workshop & Date ---
+with tab_upload:
     card_start(
         "Step 1 · Select Workshop & Date",
         "Certificate design, workshop highlights, and official DV Analytics email body load automatically.",
@@ -1206,7 +1233,6 @@ with tab_send:
     )
     card_end()
 
-    # --- STEP 2: Upload Excel Sheet ---
     card_start(
         "Step 2 · Upload Participant Excel Sheet",
         "Required columns: Name and Email ID (Mobile Number is optional). Supports .xlsx and .csv.",
@@ -1240,7 +1266,6 @@ with tab_send:
                 st.error(f"Missing required column(s): {', '.join(missing)}. Please make sure your sheet has Name and Email columns.")
             else:
                 records = normalize_records(df, col_map)
-                # Reset previous batch paths if a new file was uploaded
                 file_sig = f"{uploaded_file.name}:{uploaded_file.size}"
                 if st.session_state.get("uploaded_file_sig") != file_sig:
                     st.session_state.uploaded_file_sig = file_sig
@@ -1264,7 +1289,6 @@ with tab_send:
                     badge_html += f' <span class="dv-badge dv-badge-warn">⚠️ {invalid_email_count} invalid email(s)</span>'
                 st.markdown(badge_html, unsafe_allow_html=True)
 
-                # Optional per-row overrides only if Excel actually contains Workshop/Date columns
                 opt_cols = st.columns(2)
                 if "Workshop" in col_map:
                     with opt_cols[0]:
@@ -1285,184 +1309,6 @@ with tab_send:
                     st.dataframe(pd.DataFrame(records), use_container_width=True, height=220)
         except Exception as e:
             st.error(f"Could not read file: {e}")
-    card_end()
-
-    # --- STEP 3: Live Preview & 1-Click Send ---
-    records = st.session_state.records
-    card_start(
-        "Step 3 · Live Preview & One-Click Send",
-        "Check the certificate and automatic email preview below. If everything looks good, click Send!",
-    )
-
-    if records:
-        if len(records) > 1:
-            preview_idx = st.selectbox(
-                "Preview participant",
-                options=list(range(len(records))),
-                format_func=lambda idx: f"#{idx + 1} — {records[idx]['Name']} ({records[idx].get('Email ID', 'no email')})",
-                key="ui_preview_participant_idx",
-            )
-        else:
-            preview_idx = 0
-        sample_rec = records[preview_idx]
-        is_sample_placeholder = False
-    else:
-        sample_rec = {
-            "Name": "Aarav Sharma",
-            "Email ID": "aarav.sharma@example.com",
-            "Mobile Number": "9876543210",
-        }
-        is_sample_placeholder = True
-        st.info("👆 Upload your Excel sheet in Step 2 to populate real participants. Showing live sample preview below:")
-
-    prev_ws, prev_date, prev_subj, prev_body = get_email_for_record(sample_rec)
-    prev_preset = get_workshop_preset(prev_ws)
-    expected_pdf_name = f"{sanitize_filename(sample_rec['Name'])}_{sanitize_filename(prev_preset['file_tag'])}_Certificate.pdf"
-
-    col_cert, col_email = st.columns([1.25, 1], gap="large")
-    with col_cert:
-        st.markdown("**🎓 Certificate Preview (exact PDF that will be attached)**")
-        preview_img = render_preview_image_for_record(sample_rec)
-        st.image(
-            preview_img,
-            caption=f"{sample_rec['Name']} · {prev_preset['short_label']} · Held on ({prev_date})",
-            use_container_width=True,
-        )
-
-    with col_email:
-        st.markdown("**✉️ Automatic Email Preview (zero copy-paste)**")
-        safe_body_html = prev_body.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br/>")
-        st.markdown(
-            f"""
-            <div class="dv-email-preview-box">
-                <div class="dv-email-meta">
-                    <div><strong>To:</strong> {sample_rec.get('Email ID', '—')}</div>
-                    <div><strong>Subject:</strong> {prev_subj}</div>
-                    <div><strong>Attachment:</strong> 📎 <code>{expected_pdf_name}</code></div>
-                </div>
-                <div>{safe_body_html}</div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-    st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
-
-    # Success banner after sending
-    if st.session_state.get("last_send_banner"):
-        st.success(st.session_state.last_send_banner)
-
-    # Primary Action Bar
-    configured = is_email_configured()
-    can_send_now = bool(records) and configured
-
-    if not records:
-        st.warning("Upload an Excel sheet in Step 2 to enable sending.")
-    elif not configured:
-        st.warning("Configure your sender email in the left sidebar (one-time setup) to enable sending.")
-
-    failed_indices = [
-        idx for idx, r in enumerate(st.session_state.results)
-        if r.get("Email Sent") == "No" and idx < len(records)
-    ]
-
-    btn_col1, btn_col2, btn_col3 = st.columns([2.2, 1.1, 1.1])
-    with btn_col1:
-        send_label = (
-            f"🚀  Send Certificates to All {len(records)} Participants"
-            if records
-            else "🚀  Send Certificates"
-        )
-        if st.button(send_label, type="primary", disabled=not can_send_now, use_container_width=True, key="btn_one_click_send"):
-            results = _run_full_generate_and_send(records, list(range(len(records))))
-            n_sent = sum(1 for r in results if r["Email Sent"] == "Yes")
-            n_fail = len(results) - n_sent
-            if n_fail == 0:
-                st.session_state.last_send_banner = (
-                    f"🎉 All {n_sent} of {len(results)} certificates were generated & emailed successfully! "
-                    f"Click the **📊 Dashboard & Reports** tab above to view & download your report."
-                )
-            else:
-                st.session_state.last_send_banner = (
-                    f"✅ {n_sent} of {len(results)} sent ({n_fail} failed). "
-                    f"Click **Retry Failed Only** or check **📊 Dashboard & Reports** for error details."
-                )
-            st.rerun()
-
-    with btn_col2:
-        if st.button(
-            f"🔁 Retry Failed ({len(failed_indices)})",
-            disabled=not (can_send_now and failed_indices),
-            use_container_width=True,
-            key="btn_retry_failed",
-        ):
-            results = _run_full_generate_and_send(
-                records,
-                failed_indices,
-                existing_results=st.session_state.results,
-                batch_id=st.session_state.last_batch_id,
-            )
-            n_sent = sum(1 for r in results if r["Email Sent"] == "Yes")
-            st.session_state.last_send_banner = (
-                f"🔁 Retry complete — {n_sent} of {len(results)} emails now sent. "
-                f"Open **📊 Dashboard & Reports** to view the updated report."
-            )
-            st.rerun()
-
-    with btn_col3:
-        if st.button(
-            "📦 Generate ZIP Only",
-            disabled=not bool(records),
-            use_container_width=True,
-            key="btn_generate_zip_only",
-            help="Generate all PDF certificates without sending emails yet.",
-        ):
-            prog = st.progress(0, text="Generating PDF certificates...")
-            used_names = {}
-            cpaths = {}
-            for i, rec in enumerate(records):
-                try:
-                    cpaths[i] = generate_one_certificate_for_record(rec, used_names)
-                except Exception as e:
-                    cpaths[i] = None
-                    log_event(rec.get("Email ID", ""), "CERT_GENERATION_FAILED", str(e))
-                prog.progress((i + 1) / len(records), text=f"Generated {i + 1}/{len(records)} — {rec['Name']}")
-            st.session_state.cert_paths = cpaths
-            prog.empty()
-            ok_cnt = sum(1 for v in cpaths.values() if v)
-            st.success(f"✅ Generated {ok_cnt} of {len(records)} PDF certificates! Download below or in Dashboard.")
-
-    if st.session_state.cert_paths and any(st.session_state.cert_paths.values()):
-        st.download_button(
-            f"⬇️ Download Generated Certificates ({sum(1 for v in st.session_state.cert_paths.values() if v)} PDFs .zip)",
-            data=_build_zip_bytes(st.session_state.cert_paths),
-            file_name=f"DV_{active_preset['file_tag']}_{get_selected_date_str()}_Certificates.zip",
-            mime="application/zip",
-        )
-
-    # Optional Collapsed Tools (hidden by default so regular flow is ultra-clean)
-    with st.expander("🧪 Send a Test Email to Yourself First (Optional)", expanded=False):
-        default_test_addr = (
-            st.session_state.ms_sender_email
-            if st.session_state.smtp_provider == "Microsoft Graph API (Office 365 OAuth)"
-            else st.session_state.smtp_email
-        )
-        tc1, tc2 = st.columns([2.5, 1])
-        with tc1:
-            test_to = st.text_input("Test Recipient Email", value=default_test_addr, key="ui_test_email_addr")
-        with tc2:
-            st.markdown("<div style='height:28px;'></div>", unsafe_allow_html=True)
-            if st.button("Send Test", disabled=not configured, use_container_width=True, key="btn_send_test"):
-                if not is_valid_email(test_to):
-                    st.error("Please enter a valid email address.")
-                else:
-                    try:
-                        test_pdf = generate_one_certificate_for_record(sample_rec, {})
-                        with get_email_sender() as s:
-                            s.send(test_to.strip(), f"[TEST] {prev_subj}", prev_body, test_pdf)
-                        st.success(f"✅ Test email with attached certificate sent to {test_to.strip()}!")
-                    except Exception as e:
-                        st.error(f"❌ Test send failed: {e}")
 
     with st.expander("⚙️ Advanced Customization (Optional — Signatory Names, Email Text, or Custom Template)", expanded=False):
         adv_c1, adv_c2 = st.columns(2)
@@ -1522,18 +1368,206 @@ with tab_send:
                 st.session_state.name_color_hex = "#050374"
                 st.rerun()
 
+    st.info("👉 Next: Click **② Preview** above to inspect your certificate and email before sending.")
     card_end()
 
 
 # ===========================================================================
-# TAB 2 — Dashboard & Persistent Reports
+# TAB 2 — Dedicated Preview (Certificate + Email)
+# ===========================================================================
+with tab_preview:
+    card_start(
+        "Certificate & Email Preview",
+        "Inspect the exact PDF certificate and personalized email each participant will receive.",
+    )
+    records, sample_rec, prev_ws, prev_date, prev_subj, prev_body, expected_pdf_name = _get_preview_context()
+    prev_preset = get_workshop_preset(prev_ws)
+
+    if not records:
+        st.info("👆 Upload your Excel sheet in **① Upload** to preview real participants. Showing live sample preview below:")
+
+    col_cert, col_email = st.columns([1.25, 1], gap="large")
+    with col_cert:
+        st.markdown("**🎓 Certificate Preview (exact PDF that will be attached)**")
+        preview_img = render_preview_image_for_record(sample_rec)
+        st.image(
+            preview_img,
+            caption=f"{sample_rec['Name']} · {prev_preset['short_label']} · Held on ({prev_date})",
+            use_container_width=True,
+        )
+
+    with col_email:
+        st.markdown("**✉️ Automatic Email Preview (zero copy-paste)**")
+        safe_body_html = prev_body.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br/>")
+        st.markdown(
+            f"""
+            <div class="dv-email-preview-box">
+                <div class="dv-email-meta">
+                    <div><strong>To:</strong> {sample_rec.get('Email ID', '—')}</div>
+                    <div><strong>Subject:</strong> {prev_subj}</div>
+                    <div><strong>Attachment:</strong> 📎 <code>{expected_pdf_name}</code></div>
+                </div>
+                <div>{safe_body_html}</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
+    st.success("Looks good? Click **③ Send** above to generate & email certificates.")
+    card_end()
+
+
+# ===========================================================================
+# TAB 3 — Dedicated Send Screen
+# ===========================================================================
+with tab_send:
+    records = st.session_state.records
+    active_preset = get_workshop_preset(st.session_state.selected_workshop)
+    configured = is_email_configured()
+    can_send_now = bool(records) and configured
+
+    card_start(
+        "Send Certificates",
+        "Generate all PDF certificates and email them automatically in one click.",
+    )
+
+    s1, s2, s3, s4 = st.columns(4)
+    s1.metric("Workshop", active_preset["short_label"])
+    s2.metric("Workshop Date", get_selected_date_str())
+    s3.metric("Participants", len(records))
+    s4.metric("Email Service", "Ready" if configured else "Setup Needed")
+
+    st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
+
+    if st.session_state.get("last_send_banner"):
+        st.success(st.session_state.last_send_banner)
+
+    if not records:
+        st.warning("Upload an Excel sheet in **① Upload** to enable sending.")
+    elif not configured:
+        st.warning("Configure your sender email in the left sidebar (one-time setup) to enable sending.")
+
+    failed_indices = [
+        idx for idx, r in enumerate(st.session_state.results)
+        if r.get("Email Sent") == "No" and idx < len(records)
+    ]
+
+    btn_col1, btn_col2, btn_col3 = st.columns([2.2, 1.1, 1.1])
+    with btn_col1:
+        send_label = (
+            f"🚀  Send Certificates to All {len(records)} Participants"
+            if records
+            else "🚀  Send Certificates"
+        )
+        if st.button(send_label, type="primary", disabled=not can_send_now, use_container_width=True, key="btn_one_click_send"):
+            results = _run_full_generate_and_send(records, list(range(len(records))))
+            n_sent = sum(1 for r in results if r["Email Sent"] == "Yes")
+            n_fail = len(results) - n_sent
+            if n_fail == 0:
+                st.session_state.last_send_banner = (
+                    f"🎉 All {n_sent} of {len(results)} certificates were generated & emailed successfully! "
+                    f"Click **④ Dashboard** above to view & download your report."
+                )
+            else:
+                st.session_state.last_send_banner = (
+                    f"✅ {n_sent} of {len(results)} sent ({n_fail} failed). "
+                    f"Click **Retry Failed** or check **④ Dashboard** for error details."
+                )
+            st.rerun()
+
+    with btn_col2:
+        if st.button(
+            f"🔁 Retry Failed ({len(failed_indices)})",
+            disabled=not (can_send_now and failed_indices),
+            use_container_width=True,
+            key="btn_retry_failed",
+        ):
+            results = _run_full_generate_and_send(
+                records,
+                failed_indices,
+                existing_results=st.session_state.results,
+                batch_id=st.session_state.last_batch_id,
+            )
+            n_sent = sum(1 for r in results if r["Email Sent"] == "Yes")
+            st.session_state.last_send_banner = (
+                f"🔁 Retry complete — {n_sent} of {len(results)} emails now sent. "
+                f"Click **④ Dashboard** above to view the updated report."
+            )
+            st.rerun()
+
+    with btn_col3:
+        if st.button(
+            "📦 Generate ZIP Only",
+            disabled=not bool(records),
+            use_container_width=True,
+            key="btn_generate_zip_only",
+            help="Generate all PDF certificates without sending emails yet.",
+        ):
+            prog = st.progress(0, text="Generating PDF certificates...")
+            used_names = {}
+            cpaths = {}
+            for i, rec in enumerate(records):
+                try:
+                    cpaths[i] = generate_one_certificate_for_record(rec, used_names)
+                except Exception as e:
+                    cpaths[i] = None
+                    log_event(rec.get("Email ID", ""), "CERT_GENERATION_FAILED", str(e))
+                prog.progress((i + 1) / len(records), text=f"Generated {i + 1}/{len(records)} — {rec['Name']}")
+            st.session_state.cert_paths = cpaths
+            prog.empty()
+            ok_cnt = sum(1 for v in cpaths.values() if v)
+            st.success(f"✅ Generated {ok_cnt} of {len(records)} PDF certificates! Download below or in **④ Dashboard**.")
+
+    if st.session_state.cert_paths and any(st.session_state.cert_paths.values()):
+        st.download_button(
+            f"⬇️ Download Generated Certificates ({sum(1 for v in st.session_state.cert_paths.values() if v)} PDFs .zip)",
+            data=_build_zip_bytes(st.session_state.cert_paths),
+            file_name=f"DV_{active_preset['file_tag']}_{get_selected_date_str()}_Certificates.zip",
+            mime="application/zip",
+        )
+
+    with st.expander("🧪 Send a Test Email to Yourself First (Optional)", expanded=False):
+        test_rec = records[0] if records else {
+            "Name": "Aarav Sharma",
+            "Email ID": "aarav.sharma@example.com",
+            "Mobile Number": "9876543210",
+        }
+        _, _, test_subj, test_body = get_email_for_record(test_rec)
+        default_test_addr = (
+            st.session_state.ms_sender_email
+            if st.session_state.smtp_provider == "Microsoft Graph API (Office 365 OAuth)"
+            else st.session_state.smtp_email
+        )
+        tc1, tc2 = st.columns([2.5, 1])
+        with tc1:
+            test_to = st.text_input("Test Recipient Email", value=default_test_addr, key="ui_test_email_addr")
+        with tc2:
+            st.markdown("<div style='height:28px;'></div>", unsafe_allow_html=True)
+            if st.button("Send Test", disabled=not configured, use_container_width=True, key="btn_send_test"):
+                if not is_valid_email(test_to):
+                    st.error("Please enter a valid email address.")
+                else:
+                    try:
+                        test_pdf = generate_one_certificate_for_record(test_rec, {})
+                        with get_email_sender() as s:
+                            s.send(test_to.strip(), f"[TEST] {test_subj}", test_body, test_pdf)
+                        st.success(f"✅ Test email with attached certificate sent to {test_to.strip()}!")
+                    except Exception as e:
+                        st.error(f"❌ Test send failed: {e}")
+
+    card_end()
+
+
+# ===========================================================================
+# TAB 4 — Dashboard & Persistent Reports
 # ===========================================================================
 with tab_dash:
     history = load_batch_history()
 
     if not history and not st.session_state.results:
         card_start("Dashboard & Reports", "Your delivery reports appear here automatically right after you click Send.")
-        st.info("No certificates have been sent yet. Go to **⚡ Send Certificates**, upload your Excel sheet, and click **Send** — your full report will appear here immediately!")
+        st.info("No certificates have been sent yet. Go to **① Upload** → **② Preview** → **③ Send** — your full report will appear here immediately!")
         card_end()
     else:
         # Build selector options from persistent history
